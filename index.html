@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Dragon World RPG — protótipo 3D em desenvolvimento.">
+<title>Dragon World RPG — Ajustes de câmera, animações e HUD</title>
+<style>
+  :root{color-scheme:dark;--panel:rgba(8,17,32,.76);--line:rgba(154,211,255,.25);--cyan:#8edcff;--gold:#ffd77b}
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0a1626;color:#f5f8ff;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  #world{position:fixed;inset:0}
+  canvas{display:block}
+  #shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(4,13,26,.18),transparent 28%,transparent 68%,rgba(4,13,26,.3))}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(12px);box-shadow:0 12px 38px #0005}
+  #brand{position:fixed;top:18px;left:18px;padding:12px 15px;min-width:245px}
+  #brand .eyebrow{font-size:10px;letter-spacing:.2em;color:var(--cyan);font-weight:800}
+  #brand h1{margin:2px 0 3px;font-size:18px;letter-spacing:.04em}
+  #brand .sub{color:#c1d1e5;font-size:11px}
+  #location{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:9px 15px;text-align:center;min-width:190px}
+  #location strong{display:block;font-size:12px;letter-spacing:.09em}
+  #location span{color:#b7c9dc;font-size:11px}
+  #coords{position:fixed;top:18px;right:18px;padding:10px 13px;min-width:145px;text-align:right;color:#c6d7eb;font-size:11px}
+  #coords b{color:white;font-size:12px}
+  #bottom{position:fixed;left:18px;bottom:18px;display:flex;gap:10px;align-items:end}
+  #controls{padding:12px 14px;max-width:360px}
+  #controls h2{font-size:11px;letter-spacing:.16em;color:var(--cyan);margin:0 0 8px}
+  .keyline{display:flex;gap:8px;align-items:center;margin:4px 0;color:#d1deec;font-size:12px}
+  kbd{display:inline-grid;place-items:center;min-width:23px;height:22px;padding:0 6px;border:1px solid #8dbfe477;border-bottom-width:2px;border-radius:6px;background:#13283f;color:white;font:700 11px system-ui}
+  #hint{position:fixed;left:50%;bottom:25px;transform:translateX(-50%);padding:11px 17px;max-width:min(88vw,520px);text-align:center;color:#f5e5b8;font-size:12px;min-height:42px}
+  #hint small{display:block;color:#c6d2df;margin-top:2px;font-size:10px}
+  #status{position:fixed;right:18px;bottom:18px;padding:12px 14px;min-width:190px}
+  #status .row{display:flex;justify-content:space-between;gap:14px;color:#c4d3e5;font-size:11px;margin:3px 0}
+  #status b{color:#fff;font-weight:700}
+  .meter{height:5px;background:#24354b;border-radius:6px;margin:6px 0 9px;overflow:hidden}
+  .meter span{display:block;height:100%;width:100%;background:linear-gradient(90deg,#4daeff,#b6e8ff);border-radius:6px}
+  #flightMeter span{background:linear-gradient(90deg,#54cfbd,#b4ffdf)}
+  #loading{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at center,#183451,#07111f 72%);text-align:center;padding:24px}
+  #loading .box{max-width:400px}
+  #loading h1{font-size:23px;letter-spacing:.09em;margin:0 0 8px}
+  #loading p{color:#c5d8eb;font-size:13px}
+  #loading .loadline{height:3px;background:#233d59;border-radius:4px;overflow:hidden;margin:18px auto;width:220px}
+  #loading .loadline:after{content:"";display:block;height:100%;width:45%;background:#85d9ff;animation:load 1.1s ease-in-out infinite alternate}
+  @keyframes load{from{transform:translateX(-15%)}to{transform:translateX(145%)}}
+  #error{display:none;color:#ffd29b;font-size:12px;margin-top:12px}
+  #crosshair{position:fixed;left:50%;top:50%;width:5px;height:5px;border:1px solid #eaf8ff88;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:.3}
+  @media(max-width:760px){#brand{top:10px;left:10px;min-width:0;padding:9px 11px}#brand h1{font-size:14px}#brand .sub{display:none}#location{top:auto;bottom:104px;min-width:0}#coords{top:10px;right:10px;min-width:0;padding:8px}#bottom{left:10px;bottom:10px}#controls{max-width:220px;padding:9px 10px}#controls .keyline{font-size:10px}#status{right:10px;bottom:10px;min-width:140px;padding:9px}#hint{bottom:58px} }
+
+  #status{min-width:205px}
+  #status .meter span{transition:width .12s linear}
+  #hpBar{background:linear-gradient(90deg,#df555b,#ffb0a0)!important}
+  #kiBar{background:linear-gradient(90deg,#1a9bd5,#9be8ff)!important}
+  #staminaBar{background:linear-gradient(90deg,#25bd8c,#a9f7cb)!important}
+  #targetPanel{display:none;position:fixed;top:110px;right:18px;width:225px;padding:12px 14px}
+  #targetPanel .targetTitle{font-size:9px;letter-spacing:.18em;color:#ffbd86;font-weight:800}
+  #targetPanel .targetName{font-size:14px;font-weight:800;margin:3px 0 8px}
+  #targetPanel .meter span{background:linear-gradient(90deg,#df555b,#ffb16e)}
+  #combatToast{position:fixed;top:76px;left:50%;transform:translateX(-50%);padding:9px 15px;min-width:170px;max-width:min(90vw,440px);text-align:center;font-size:12px;color:#f8e8bc;opacity:0;transition:opacity .18s ease;pointer-events:none}
+  #combatToast.show{opacity:1}
+  #controls{max-width:430px;max-height:min(55vh,520px);overflow:auto}
+  #controls .keyline{font-size:11px;margin:3px 0}
+  #controls h2{margin-bottom:6px}
+  #combatToast{z-index:4}
+  #targetPanel{z-index:4}
+  @media(max-width:760px){#status{min-width:155px}#targetPanel{top:82px;right:10px;width:185px;padding:9px}#combatToast{top:58px}#controls{max-width:245px;max-height:43vh}#controls .keyline{font-size:9px}}
+
+  #characterPanel{display:none;position:fixed;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,92vw);max-height:86vh;overflow:auto;padding:18px 20px}
+  #characterPanel .panelHead{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+  #characterPanel h2{margin:0;font-size:17px;letter-spacing:.08em}
+  #characterPanel .muted{color:#a9bfd4;font-size:11px}
+  #characterPanel .profileGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #characterPanel .profileCard{background:rgba(22,43,66,.66);border:1px solid #8ecfff28;border-radius:11px;padding:12px}
+  #characterPanel .statRow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #9ac8ef18;font-size:12px}
+  #characterPanel .statRow:last-child{border-bottom:0}
+  #characterPanel .statValue{font-weight:800;min-width:28px;text-align:right}
+  #characterPanel button,#scannerPanel button{border:1px solid #8ecfff66;background:#183651;color:#f4f9ff;border-radius:7px;padding:5px 9px;font:700 12px system-ui;cursor:pointer}
+  #characterPanel button:disabled{opacity:.35;cursor:not-allowed}
+  #characterPanel .closeBtn{background:#362a2a;border-color:#e59a9a66}
+  #characterPanel .xpTrack{height:9px;background:#243a50;border-radius:10px;overflow:hidden;margin:7px 0}
+  #characterPanel .xpTrack span{display:block;height:100%;width:0;background:linear-gradient(90deg,#36a9e8,#b0ecff);transition:width .2s}
+  #characterPanel .tag{display:inline-block;padding:3px 7px;border:1px solid #8ecfff55;border-radius:20px;color:#bfeaff;font-size:10px;margin-right:4px}
+  #scannerPanel{display:none;position:fixed;z-index:7;top:104px;right:18px;width:min(260px,88vw);padding:13px 15px}
+  #scannerPanel .scanTitle{color:#9de7ff;letter-spacing:.16em;font-size:10px;font-weight:900}
+  #scannerPanel .scanValue{font-size:22px;font-weight:900;margin:4px 0}
+  #scannerPanel .scanNote{font-size:11px;color:#bfd0e2}
+  #profileShade{display:none;position:fixed;inset:0;background:#02091499;z-index:7}
+  @media(max-width:760px){#characterPanel{padding:13px;max-height:88vh}#characterPanel .profileGrid{grid-template-columns:1fr}#scannerPanel{top:90px;right:10px}#status{max-height:48vh;overflow:auto}}
+
+
+  #characterPanel .tabBar{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 13px}
+  #characterPanel .tabBar button{padding:8px 13px;background:rgba(20,45,70,.7);color:#c9d9e9;border-color:#8ecfff35}
+  #characterPanel .tabBar button.active{background:linear-gradient(135deg,#155c83,#24486a);border-color:#8edcff;color:#fff;box-shadow:0 0 0 1px #8edcff22 inset}
+  #characterPanel .profileTab{display:none}
+  #characterPanel .profileTab.active{display:block}
+  #characterPanel .sectionTitle{font-size:12px;letter-spacing:.12em;color:#9de5ff;font-weight:900;margin-bottom:8px}
+  #characterPanel .raceHero{display:flex;gap:14px;align-items:center;background:linear-gradient(120deg,#193e5eaa,#263448aa);border:1px solid #8ecfff45;border-radius:12px;padding:14px;margin-bottom:12px}
+  #characterPanel .raceSymbol{width:62px;height:62px;flex:0 0 62px;display:grid;place-items:center;border-radius:14px;background:radial-gradient(circle,#ffd77b44,#132840);border:1px solid #ffd77b88;color:#ffe09a;font-size:27px;font-weight:900}
+  #characterPanel .infoList{display:grid;gap:7px;margin:9px 0}
+  #characterPanel .infoItem{padding:9px 10px;border-radius:9px;background:#10253a99;border:1px solid #8ecfff24;font-size:12px;color:#dce9f7}
+  #characterPanel .infoItem b{display:block;color:#fff;margin-bottom:2px}
+  #characterPanel .typeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #characterPanel .typeCard{padding:11px;border-radius:10px;background:#122941a8;border:1px solid #8ecfff2c;min-height:94px}
+  #characterPanel .typeCard.current{border-color:#7be1c3;box-shadow:0 0 0 1px #7be1c322 inset;background:#153b3a99}
+  #characterPanel .typeCard .typeName{font-weight:900;color:#fff;font-size:13px;margin-bottom:4px}
+  #characterPanel .typeCard .typeStatus{font-size:10px;color:#a9bfd4;letter-spacing:.05em;text-transform:uppercase}
+  #characterPanel .typeCard p{margin:6px 0 0;color:#c5d6e7;font-size:11px}
+  #characterPanel .notice{border-left:3px solid #e8c36b;background:#4a3c1d55;border-radius:5px;padding:9px 11px;color:#eadcb9;font-size:11px;margin-top:10px}
+  #characterPanel .actionRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+  #characterPanel .actionRow button{padding:8px 12px}
+  @media(max-width:540px){#characterPanel .typeGrid{grid-template-columns:1fr}#characterPanel .raceHero{align-items:flex-start}#characterPanel .raceSymbol{width:48px;height:48px;flex-basis:48px}}
+
+
+  #pauseShade{display:none;position:fixed;inset:0;z-index:30;background:rgba(2,8,18,.78);backdrop-filter:blur(9px);place-items:center;padding:20px}
+  #pausePanel{width:min(390px,92vw);padding:24px;text-align:center;background:rgba(8,19,35,.96);border:1px solid rgba(142,220,255,.38);border-radius:16px;box-shadow:0 24px 80px #0009}
+  #pausePanel h2{margin:0 0 7px;font-size:22px;letter-spacing:.12em;color:#eaf7ff}
+  #pausePanel p{margin:0 0 18px;color:#b8cce0;font-size:12px}
+  #pausePanel button{display:block;width:100%;margin:8px 0;padding:11px 14px;border:1px solid #8ecfff77;border-radius:9px;background:linear-gradient(135deg,#155c83,#24486a);color:white;font:800 13px system-ui;cursor:pointer}
+  #pausePanel button.secondary{background:#17283a;border-color:#8ecfff33}
+  #cameraMode{position:fixed;top:76px;left:18px;z-index:3;padding:6px 9px;border:1px solid #8ecfff35;border-radius:8px;background:#071525aa;color:#cde8f8;font:800 9px system-ui;letter-spacing:.12em;pointer-events:none}
+  #cameraMode.locked{color:#9df0d2;border-color:#6ce5b366}
+  body.pointer-locked{cursor:none}
+  #cameraMode{z-index:9}
+  #world canvas{touch-action:none;outline:none}
+  @media(max-width:760px){#cameraMode{top:62px;left:10px}}
+
+
+  /* HUD principal: barras no alto à esquerda, ocultáveis durante a exploração. */
+  #status{position:fixed;top:18px;left:18px;right:auto;bottom:auto;width:226px;min-width:0;padding:11px 13px 12px;z-index:4}
+  #status .hudHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;color:#9bdcff;font-size:9px;font-weight:900;letter-spacing:.16em}
+  #status .row{margin:2px 0 4px;font-size:10px;letter-spacing:.12em;font-weight:900;color:#e7f2ff}
+  #status .meter{height:8px;margin:0 0 9px;background:#142337;border:1px solid #ffffff18}
+  #status .meter:last-child{margin-bottom:0}
+  #statusClose,#controlsClose{border:1px solid #a8d8ff55;background:#12283e;color:#fff;border-radius:6px;width:23px;height:22px;line-height:1;font-weight:900;cursor:pointer}
+  #statusToggle,#controlsToggle{display:none;position:fixed;z-index:6;border:1px solid #8edcff66;background:rgba(8,23,40,.88);color:#f5faff;border-radius:8px;padding:7px 10px;font:800 10px system-ui;letter-spacing:.08em;cursor:pointer;backdrop-filter:blur(8px)}
+  #statusToggle{top:18px;left:18px}#controlsToggle{left:18px;bottom:18px}
+  #brand{transition:opacity .15s}
+  body.game-running #brand{display:none}
+  #controls .controlsHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  #controls .controlsHead h2{margin:0}
+  #coords{right:18px;top:18px;z-index:2}
+  #scannerPanel{top:78px;right:18px;width:205px;padding:9px 11px}
+  #scannerPanel .scanTitle{font-size:9px;margin-bottom:6px}
+  #scannerPanel .scanGrid{display:grid;gap:6px}
+  #scannerPanel .scanRead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 7px;border-radius:7px;background:#10261a99;border:1px solid #9ce77b22}
+  #scannerPanel .scanRead small{font-size:9px;color:#c7e6b3;letter-spacing:.08em;font-weight:800}
+  #scannerPanel .scanRead b{font-size:13px;color:#dcffb9;white-space:nowrap}
+  #scannerPanel .scanNote{font-size:9px;margin-top:6px}
+  body.game-running #location{top:18px;left:50%;transform:translateX(-50%)}
+  @media(max-width:760px){#status{top:10px;left:10px;right:auto;width:190px;padding:8px 9px}#coords{top:10px;right:10px;min-width:0}#scannerPanel{top:66px;right:10px;width:185px}#statusToggle{top:10px;left:10px}#controlsToggle{left:10px;bottom:10px}}
+  #characterPanel .profileNameLine{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:9px 0 12px;padding:9px 10px;border-radius:9px;background:#10253a99;border:1px solid #8ecfff24}
+  #characterPanel .profileNameLine b{color:#fff}
+  #scannerPanel{z-index:8}
+  #scouterTint{display:none;position:fixed;inset:0;z-index:3;pointer-events:none;background:rgba(85,130,52,.15);backdrop-filter:hue-rotate(48deg) saturate(.75) contrast(1.04)}
+  #scouterTint:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0 4px,rgba(190,255,150,.08) 5px,transparent 6px);box-shadow:inset 0 0 100px rgba(70,120,34,.18)}
+  body.scouter-active #scouterTint{display:block}
+  body.scouter-active #scannerPanel{border-color:#9ce77b88;box-shadow:0 0 26px #8edf5b33,0 12px 38px #0008}
+  #zenkaiStatus{color:#f8d98b;font-weight:800}
+  #mainMenu{display:none;position:fixed;inset:0;z-index:40;place-items:center;overflow:auto;padding:24px;background:radial-gradient(ellipse at 50% 48%,rgba(27,55,89,.3),rgba(2,7,17,.94) 72%),linear-gradient(135deg,#081729,#111b2c 48%,#07111f)}
+  #mainMenu:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(5,12,25,.18),rgba(3,9,20,.8) 40%,rgba(3,9,20,.8) 60%,rgba(5,12,25,.18))}
+  .menuShell{position:relative;z-index:1;width:min(1050px,96vw);min-height:min(690px,90vh);display:flex;align-items:center;justify-content:center}
+  .menuScreen{display:none;width:100%;animation:menuIn .28s ease both}
+  .menuScreen.active{display:block}
+  @keyframes menuIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  .menuHero{position:relative;min-height:480px;display:grid;place-items:center;isolation:isolate}
+  .menuHero:before{content:"";position:absolute;inset:8% 18%;background:radial-gradient(ellipse,rgba(83,158,220,.22),transparent 68%);filter:blur(18px);z-index:-1}
+  .menuLogo{position:relative;z-index:4;text-align:center;padding:18px 25px 20px;border:1px solid #b9dcff44;border-radius:18px;background:rgba(3,12,25,.66);backdrop-filter:blur(10px);box-shadow:0 18px 70px #0009;max-width:min(630px,82vw)}
+  .menuLogo .eyebrow{font-size:10px;letter-spacing:.32em;color:#9bdcff;font-weight:900}
+  .menuLogo h1{font-size:clamp(30px,5.7vw,58px);line-height:1.02;margin:7px 0 9px;letter-spacing:.075em;text-shadow:0 4px 22px #73cfff66}
+  .menuLogo p{margin:0;color:#c0d5e9;font-size:12px;letter-spacing:.15em}
+  .menuFighter{position:absolute;top:4%;bottom:3%;width:35%;max-width:340px;display:flex;align-items:center;justify-content:center;pointer-events:none;filter:drop-shadow(0 15px 35px #0009)}
+  .menuFighter.left{left:0}.menuFighter.right{right:0;transform:scaleX(-1)}
+  .fighterAura{position:absolute;width:75%;height:86%;border-radius:50%;filter:blur(20px);opacity:.26}
+  .left .fighterAura{background:radial-gradient(ellipse,#f7a34c,transparent 68%)}
+  .right .fighterAura{background:radial-gradient(ellipse,#64a7f4,transparent 68%)}
+  .fighterBody{position:absolute;bottom:0;width:74%;height:45%;border-radius:42% 42% 9% 9%;background:linear-gradient(110deg,#142a4b,#284f87 50%,#101d35);clip-path:polygon(23% 0,77% 0,100% 100%,0 100%)}
+  .left .fighterBody{background:linear-gradient(110deg,#243a70,#315b91 55%,#db8240)}
+  .right .fighterBody{background:linear-gradient(110deg,#12213d,#254c81 55%,#151b35)}
+  .fighterNeck{position:absolute;top:44%;width:18%;height:13%;background:#c58d6d;z-index:2}
+  .fighterFace{position:absolute;top:20%;width:42%;height:36%;background:linear-gradient(120deg,#f2c19b,#b8795d);border:3px solid #211c25;border-radius:38% 38% 44% 44%;z-index:3;box-shadow:inset -10px -4px 0 #8d594e55}
+  .left .fighterFace{transform:translateX(8%) rotate(7deg)}
+  .right .fighterFace{transform:translateX(-8%) rotate(-7deg)}
+  .fighterHair{position:absolute;top:4%;width:62%;height:38%;z-index:4;background:#14151e;clip-path:polygon(50% 100%,32% 54%,5% 61%,25% 33%,8% 5%,42% 29%,48% 0,61% 31%,91% 7%,77% 51%,100% 70%,68% 65%);filter:drop-shadow(0 3px 0 #0008)}
+  .left .fighterHair{background:linear-gradient(120deg,#17151b,#34303a)}
+  .right .fighterHair{background:linear-gradient(120deg,#101722,#202f48);clip-path:polygon(50% 100%,32% 50%,8% 54%,28% 26%,20% 0,49% 25%,58% 0,71% 28%,96% 9%,82% 54%,100% 68%,68% 62%)}
+  .fighterBrow{position:absolute;top:37%;width:17%;height:2.1%;background:#241b22;z-index:5;border-radius:9px}
+  .left .fighterBrow{left:53%;transform:rotate(-13deg)}.right .fighterBrow{right:53%;transform:rotate(13deg)}
+  .fighterEye{position:absolute;top:41%;width:6%;height:1.4%;background:#201923;z-index:5;border-radius:50%;box-shadow:0 0 0 1px #f5dfc4aa}
+  .left .eyeOne{left:49%}.left .eyeTwo{left:61%}.right .eyeOne{right:49%}.right .eyeTwo{right:61%}
+  .fighterLabel{position:absolute;bottom:6%;font-size:12px;font-weight:1000;letter-spacing:.32em;color:#f4f8ff;text-shadow:0 3px 12px #000}
+  .menuActions{position:relative;z-index:6;display:grid;gap:11px;width:min(330px,82vw);margin:-10px auto 0}
+  .menuButton{border:1px solid #a9ddff77;border-radius:10px;padding:14px 18px;background:linear-gradient(135deg,#12618b,#1a3557);color:#fff;font:900 14px system-ui;letter-spacing:.22em;cursor:pointer;box-shadow:0 8px 26px #0006;transition:transform .15s,filter .15s}
+  .menuButton:hover{transform:translateY(-2px);filter:brightness(1.18)}
+  .menuButton.secondary{background:linear-gradient(135deg,#182a43,#263449);border-color:#d6b56c77}
+  .menuButton.back{background:transparent;border-color:#9bbbd344;box-shadow:none;padding:10px}
+  .menuSectionTitle{text-align:center;font-size:clamp(23px,4vw,36px);letter-spacing:.14em;margin:0 0 8px;text-shadow:0 4px 18px #000}
+  .menuSub{text-align:center;color:#b8ccdf;font-size:12px;margin:0 0 22px}
+  .modeGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(720px,92vw);margin:0 auto 16px}
+  .modeCard{padding:22px 18px;border:1px solid #94c9f455;border-radius:14px;background:linear-gradient(145deg,#10263dE8,#0b1728E8);text-align:center;min-height:150px}
+  .modeCard h3{margin:0 0 8px;letter-spacing:.13em;font-size:16px}
+  .modeCard p{margin:0 0 15px;color:#b8ccdf;font-size:11px}
+  .modeCard button{width:100%;padding:11px;border:1px solid #8fd5ff88;border-radius:8px;background:#15567b;color:white;font-weight:900;letter-spacing:.1em;cursor:pointer}
+  .modeCard.disabled{opacity:.65;border-style:dashed}
+  .modeCard.disabled button{background:#252d3a;border-color:#71809666;color:#b9c5d2;cursor:not-allowed}
+  .pvpSoon{text-align:center;color:#f2c77a;font-size:12px;font-weight:900;letter-spacing:.2em;margin:15px 0 22px}
+  .customLayout{display:grid;grid-template-columns:.9fr 1.1fr;gap:15px;width:min(850px,95vw);margin:auto}
+  .customCard{padding:16px;border:1px solid #93c9f044;border-radius:13px;background:rgba(8,21,38,.88);backdrop-filter:blur(10px)}
+  .customCard h3{margin:0 0 12px;color:#a8e1ff;font-size:12px;letter-spacing:.16em}
+  .raceChoice{padding:13px;border:1px solid #d8b56a88;background:linear-gradient(135deg,#5a4520aa,#18283e);border-radius:10px;margin-bottom:9px}
+  .raceChoice strong{display:block;font-size:15px}.raceChoice small{color:#c7d7e7}
+  .raceChoice.locked{border-style:dashed;border-color:#71839a66;background:#111e30;opacity:.65}
+  .customField{display:grid;gap:6px;margin:11px 0;color:#d7e6f5;font-size:11px;font-weight:800;letter-spacing:.07em}
+  .customField input,.customField select{width:100%;padding:10px;border:1px solid #8ecfff55;border-radius:8px;background:#0b1c30;color:#fff;font:13px system-ui}
+  .customField input[type=range]{padding:0;accent-color:#85d5ff}
+  .customNote{font-size:10px;color:#99afc5;line-height:1.5}
+  #mainMenu .menuButton:focus-visible,#mainMenu input:focus-visible,#mainMenu select:focus-visible{outline:2px solid #f7d88f;outline-offset:3px}
+  @media(max-width:700px){.menuHero{min-height:390px}.menuFighter{width:38%;opacity:.8}.menuLogo{padding:15px 18px}.modeGrid{grid-template-columns:1fr}.customLayout{grid-template-columns:1fr}.menuShell{min-height:auto}.menuFighter{top:8%;bottom:10%}.fighterLabel{font-size:9px}}
+  @media(max-width:760px){#status{top:10px;right:10px;bottom:auto;width:166px;padding:9px 10px}#coords{right:185px;top:10px}#characterPanel .profileGrid{grid-template-columns:1fr}}
+
+
+/* Layout final da rodada de testes: HUD à esquerda, scanner compacto no canto superior direito. */
+#status{top:18px!important;left:18px!important;right:auto!important;bottom:auto!important;width:226px!important;}
+#coords{top:18px!important;right:18px!important;left:auto!important;}
+#scannerPanel{top:76px!important;right:18px!important;left:auto!important;width:205px!important;}
+#cameraMode{top:154px!important;left:18px!important;}
+#statusToggle{top:18px;left:18px;}
+#controlsToggle{left:18px;bottom:18px;}
+@media(max-width:760px){
+  #status{top:10px!important;left:10px!important;right:auto!important;width:190px!important;}
+  #coords{top:10px!important;right:10px!important;}
+  #scannerPanel{top:66px!important;right:10px!important;width:185px!important;}
+  #cameraMode{top:145px!important;left:10px!important;}
+  #controlsToggle{left:10px;bottom:10px;}
+}
+
+</style>
+</head>
+<body>
+<div id="world"></div><div id="shade"></div>
+<div id="brand" class="panel"><div class="eyebrow">PROJETO DE RPG 3D</div><h1>DRAGON WORLD RPG</h1><div class="sub">Protótipo de desenvolvimento · Menu, HUD e Zenkai</div></div>
+<div id="location" class="panel"><strong>PLANÍCIES DA TERRA</strong><span>Região inicial · Zona segura</span></div>
+<div id="coords" class="panel">POSIÇÃO<br><b id="position">X 0 · Z 0</b></div>
+<div id="bottom"><div id="controls" class="panel"><div class="controlsHead"><h2>CONTROLES DO PC</h2><button id="controlsClose" type="button" aria-label="Ocultar controles" title="Ocultar controles">×</button></div>
+  <div class="keyline"><kbd>W A S D</kbd> Mover · <kbd>SHIFT</kbd> Correr / acelerar voo</div>
+  <div class="keyline"><kbd>ESPAÇO</kbd> 1× pular · 2× rápido voar · no voo segurar sobe; Ctrl desce · 2× pousar</div>
+  <div class="keyline"><kbd>CLIQUE ESQ.</kbd> Soco · <kbd>CLIQUE DIR.</kbd> Chute / quebra-guarda</div>
+  <div class="keyline"><kbd>R</kbd> Rajada de KI · <kbd>C</kbd> Segurar para carregar KI</div>
+  <div class="keyline"><kbd>F</kbd> Bloqueio perfeito · <kbd>Q</kbd> Investida / dash</div>
+  <div class="keyline"><kbd>Q</kbd> + ataque Clique: ataque de dash</div>
+  <div class="keyline"><kbd>1–5</kbd> Técnicas equipadas · <kbd>V</kbd> Técnica especial</div>
+  <div class="keyline"><kbd>Z</kbd> Super Onda de Impacto (Saiyajin) · <kbd>CLIQUE NA RODA</kbd> Travar alvo</div>
+  <div class="keyline"><kbd>N</kbd> Ficha, raça, KI e personagem · <kbd>P</kbd> Scouter / leitura de BP</div>
+  <div class="keyline"><kbd>MOUSE</kbd> Câmera em Shift Lock · <kbd>E</kbd> Interagir</div>
+  <div class="keyline"><kbd>ESC</kbd> Pausar / liberar o mouse · Clique no cenário para capturar</div>
+</div></div>
+<button id="controlsToggle" type="button" aria-label="Mostrar controles">CONTROLES</button>
+<div id="hint" class="panel">A câmera inicia em Shift Lock ao começar a partida.<small>Pressione ESC para pausar. Espaço uma vez pula; duas vezes ativa o voo. No voo, segure Espaço para subir e Ctrl para descer.</small></div>
+<div id="status" class="panel" aria-label="HUD de combate">
+  <div class="hudHead"><span>STATUS DO GUERREIRO</span><button id="statusClose" type="button" aria-label="Ocultar HUD" title="Ocultar HUD">×</button></div>
+  <div class="row"><span>HP</span><b id="hpText">1000 / 1000</b></div><div class="meter"><span id="hpBar"></span></div>
+  <div class="row"><span>KI</span><b id="kiText">500 / 500</b></div><div class="meter"><span id="kiBar"></span></div>
+  <div class="row"><span>STAMINA</span><b id="staminaText">100 / 100</b></div><div class="meter"><span id="staminaBar"></span></div>
+</div>
+<button id="statusToggle" type="button" aria-label="Mostrar HUD">HUD</button>
+<div id="targetPanel" class="panel"><div class="targetTitle">ALVO FIXADO</div><div class="targetName" id="targetName">Robô de Treino</div><div class="row"><span>HP DO ALVO</span><b id="targetHpText">500 / 500</b></div><div class="meter"><span id="targetHpBar"></span></div></div>
+<div id="combatToast" class="panel" aria-live="polite">Sistema de combate pronto.</div>
+<div id="profileShade"></div>
+<div id="characterPanel" class="panel" role="dialog" aria-modal="true" aria-label="Ficha do personagem">
+  <div class="panelHead"><div><div class="eyebrow" style="color:var(--cyan);font-size:10px;letter-spacing:.2em;font-weight:900">FICHA DO GUERREIRO</div><h2>PERSONAGEM & PROGRESSÃO</h2><div class="muted">Os valores são iniciais e poderão ser balanceados nas próximas etapas.</div></div><button class="closeBtn" id="closeCharacter">Fechar · N</button></div>
+  <div class="tabBar" role="tablist" aria-label="Seções do personagem">
+    <button type="button" class="active" data-profile-tab="profileMain" role="tab" aria-selected="true">Ficha</button>
+    <button type="button" data-profile-tab="raceMain" role="tab" aria-selected="false">Raça</button>
+    <button type="button" data-profile-tab="kiMain" role="tab" aria-selected="false">Tipos de KI</button>
+  </div>
+  <div id="profileMain" class="profileTab active" role="tabpanel">
+  <div class="profileGrid">
+    <div class="profileCard">
+      <div class="profileNameLine"><span>PERSONAGEM <b id="profileName">Guerreiro</b></span><span id="profileFlightState">VOO: DESATIVADO</span></div>
+      <div class="tag" id="raceTag">RAÇA: SAIYAJIN</div><div class="tag" id="profileKiType">KI: NORMAL</div>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:11px"><b id="profileLevel">Nível 1</b><b id="profileXP">0 / 100 XP</b></div>
+      <div class="xpTrack"><span id="xpBar"></span></div>
+      <div class="muted" id="xpNextText">Próximo nível: 100 XP</div>
+      <div style="margin-top:12px"><div class="muted">PONTOS DISPONÍVEIS</div><b id="freePoints" style="font-size:21px">0</b></div>
+      <div class="muted" style="margin-top:10px">Limite de nível de referência: 100. O limite foi preparado para expansão por eventos e desbloqueios especiais.</div>
+    </div>
+    <div class="profileCard">
+      <b>Potencial oculto</b><div style="margin:7px 0"><span class="tag">ADORMECIDO</span></div>
+      <div class="muted">O potencial poderá ser despertado por mestres, acontecimentos especiais e treinamentos raros. Esse sistema será conectado às missões e NPCs numa etapa futura.</div>
+      <div style="margin-top:13px"><b>Progresso de exploração</b><div class="muted" id="exploreProgress">0 de 3 locais registrados</div></div>
+      <div style="margin-top:12px"><b>Como ganhar XP</b><div class="muted">Combate, missões, treino e exploração. Missões e NPCs serão adicionados nas próximas etapas.</div></div>
+    </div>
+  </div>
+  <div class="profileCard" style="margin-top:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>ATRIBUTOS</b><span class="muted">Distribua pontos ganhos ao subir de nível</span></div>
+    <div id="attributeList" style="margin-top:7px"></div>
+  </div>
+  <div class="muted" style="margin-top:10px">Crescimento automático provisório do Saiyajin: Força +1 e Vitalidade +1 por nível. Além disso, cada nível concede 3 pontos para distribuição.</div>
+  </div>
+  <div id="raceMain" class="profileTab" role="tabpanel">
+    <div class="raceHero">
+      <div class="raceSymbol">S</div>
+      <div><div class="sectionTitle">RAÇA ATUAL · DISPONÍVEL</div><h3 style="margin:0 0 4px;font-size:20px">Saiyajin</h3><div class="muted">Guerreiro de origem extraterrestre. Personagem inicial deste protótipo.</div></div>
+    </div>
+    <div class="profileCard" style="margin-bottom:12px">
+      <div class="sectionTitle">ZENKAI SAIYAJIN</div>
+      <div class="infoList">
+        <div class="infoItem"><b>Força permanente</b><span id="zenkaiBonus">+0%</span> de força física permanente acumulada.</div>
+        <div class="infoItem"><b>Recarga da Super Onda de Impacto</b><span id="zenkaiStatus">Pronta para uso · tecla Z</span></div>
+        <div class="infoItem"><b>Regeneração ao ativar</b>10% da vida máxima ao longo de 10 segundos.</div>
+      </div>
+    </div>
+    <div class="profileGrid">
+      <div class="profileCard">
+        <div class="sectionTitle">IDENTIDADE E ORIGEM</div>
+        <div class="infoList">
+          <div class="infoItem"><b>Local inicial</b>Terra · Planícies da Terra</div>
+          <div class="infoItem"><b>Traço de progressão provisório</b>Ao subir de nível: Força +1 e Vitalidade +1, além dos pontos distribuíveis.</div>
+          <div class="infoItem"><b>Habilidade racial · tecla Z</b>Super Onda de Impacto: empurra inimigos para longe, ativa o Zenkai e concede regeneração temporária.</div>
+        </div>
+      </div>
+      <div class="profileCard">
+        <div class="sectionTitle">CAMINHO DAS TRANSFORMAÇÕES</div>
+        <div class="infoList">
+          <div class="infoItem"><b>Primeiras duas etapas</b>Despertadas por uma emoção muito intensa, especialmente uma raiva muito forte.</div>
+          <div class="infoItem"><b>Terceira etapa avançada</b>Exige muito treinamento, esforço e dedicação.</div>
+          <div class="infoItem"><b>Maestria</b>As transformações poderão evoluir com prática; formas dominadas poderão deixar de ter limite de duração, conforme as regras que definirmos para cada uma.</div>
+        </div>
+      </div>
+    </div>
+    <div class="profileCard" style="margin-top:12px">
+      <div class="sectionTitle">EXPANSÃO DO SISTEMA DE RAÇAS</div>
+      <div class="infoList">
+        <div class="infoItem"><b>Raças normais</b>O sistema está preparado para receber as próximas raças. Cada uma terá origem, atributos, habilidades e progressão próprios, definidos em reuniões futuras.</div>
+        <div class="infoItem"><b>Raças secretas</b>Reservadas para depois que todas as raças normais forem concluídas, conforme combinado.</div>
+      </div>
+      <div class="muted">Por enquanto, somente o Saiyajin está selecionável. Nenhuma raça adicional ou habilidade racial foi inventada nesta etapa.</div>
+    </div>
+  </div>
+  <div id="kiMain" class="profileTab" role="tabpanel">
+    <div class="profileCard">
+      <div class="sectionTitle">SINTONIA ATUAL DE KI</div>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><b id="kiCurrentName" style="font-size:19px">KI Normal</b><div class="muted" id="kiCurrentDescription">Energia padrão disponível desde o início.</div></div><span class="tag" id="kiCurrentStatus">ATIVO</span></div>
+      <div style="margin-top:12px"><div class="muted">RESERVA ATUAL</div><b id="kiReserveValue" style="font-size:21px">500 / 500</b><div class="xpTrack"><span id="kiReserveBar" style="width:100%"></span></div><div class="muted">A reserva acompanha os atributos Energia e Controle de KI do personagem.</div></div>
+    </div>
+    <div class="sectionTitle" style="margin-top:14px">TIPOS DE KI DISPONÍVEIS PARA PERSONAGENS</div>
+    <div class="typeGrid">
+      <div class="typeCard current"><div class="typeName">KI Normal</div><div class="typeStatus">Ativo · equipado</div><p>Tipo inicial. Usa a reserva atual de KI e as regras de custo e poder existentes no protótipo.</p></div>
+      <div class="typeCard"><div class="typeName">KI Divino</div><div class="typeStatus">Desbloqueio especial a definir</div><p>Tipo jogável planejado. Reserva, eficiência e efeitos serão definidos no balanceamento.</p></div>
+      <div class="typeCard"><div class="typeName">KI Demoníaco</div><div class="typeStatus">Desbloqueio especial a definir</div><p>Tipo jogável planejado. Regras próprias e compatibilidades serão definidas posteriormente.</p></div>
+      <div class="typeCard"><div class="typeName">KI Lendário</div><div class="typeStatus">Desbloqueio especial a definir</div><p>Tipo jogável planejado. Quantidade de reserva e efetividade ainda serão projetadas.</p></div>
+    </div>
+    <div class="sectionTitle" style="margin-top:14px">TIPOS RESERVADOS A NPCs ESPECIAIS</div>
+    <div class="typeGrid">
+      <div class="typeCard"><div class="typeName">KI Primordial</div><div class="typeStatus">NPC especial</div><p>Reservado a personagens especiais do mundo, não selecionável pelo jogador neste sistema.</p></div>
+      <div class="typeCard"><div class="typeName">KI Celestial</div><div class="typeStatus">NPC especial</div><p>Reservado a anjos e personagens importantes, conforme a estrutura definida para o universo.</p></div>
+    </div>
+    <div class="profileCard" style="margin-top:12px">
+      <div class="sectionTitle">TREINAMENTO DE CONTROLE DE KI</div>
+      <div class="muted">Treinar o controle de KI melhora a eficiência do consumo das técnicas. Nesta versão, o treinamento pode ser feito no Dojo da Colina. A progressão numérica é provisória e será balanceada depois.</div>
+      <div class="actionRow"><button type="button" id="trainKiControl">Treinar Controle de KI</button><span class="muted" id="kiTrainingStatus">Vá até o Dojo da Colina para treinar.</span></div>
+    </div>
+    <div class="notice">Cada tipo de KI terá sua própria reserva e características de quantidade, potência e eficiência. As reservas e os valores dos tipos ainda não desbloqueados serão construídos sem alterar o balanceamento antes de definirmos os números.</div>
+  </div>
+</div>
+<div id="scannerPanel" class="panel"><div class="scanTitle">SCOUTER · LEITURA DUPLA DE BP</div><div class="scanGrid"><div class="scanRead"><small>SEU BP</small><b id="scanPlayerValue">—</b></div><div class="scanRead"><small>ROBÔ DE TREINO</small><b id="scanTargetValue">—</b></div></div><div class="scanNote" id="scanNote">Leitura simultânea de personagem e alvo.</div><button id="closeScanner" style="margin-top:7px">Desligar scouter</button></div>
+
+<div id="scouterTint" aria-hidden="true"></div>
+<div id="crosshair"></div>
+<div id="cameraMode">CÂMERA: CLIQUE PARA CAPTURAR</div>
+
+<div id="mainMenu" aria-label="Menu principal do Dragon World RPG">
+  <div class="menuShell">
+    <section id="menuHome" class="menuScreen active">
+      <div class="menuHero">
+        <div class="menuFighter left" aria-label="Goku — arte provisória estilizada"><div class="fighterAura"></div><div class="fighterBody"></div><div class="fighterNeck"></div><div class="fighterFace"></div><div class="fighterHair"></div><div class="fighterBrow"></div><div class="fighterEye eyeOne"></div><div class="fighterEye eyeTwo"></div><div class="fighterLabel">GOKU</div></div>
+        <div class="menuFighter right" aria-label="Vegeta — arte provisória estilizada"><div class="fighterAura"></div><div class="fighterBody"></div><div class="fighterNeck"></div><div class="fighterFace"></div><div class="fighterHair"></div><div class="fighterBrow"></div><div class="fighterEye eyeOne"></div><div class="fighterEye eyeTwo"></div><div class="fighterLabel">VEGETA</div></div>
+        <div class="menuLogo"><div class="eyebrow">UMA NOVA JORNADA COMEÇA</div><h1>DRAGON WORLD RPG</h1><p>FORJE SEU CAMINHO · DESPERTE SEU PODER</p></div>
+      </div>
+      <div class="menuActions">
+        <button class="menuButton" id="menuPlay">PLAY</button>
+        <button class="menuButton secondary" id="menuCustomize">CUSTOMIZAR</button>
+      </div>
+    </section>
+    <section id="menuModes" class="menuScreen">
+      <h2 class="menuSectionTitle">SINGLE PLAYER / MULTIPLAYER CO-OP</h2>
+      <p class="menuSub">Escolha como deseja começar sua aventura.</p>
+      <div class="modeGrid">
+        <div class="modeCard"><h3>SINGLE PLAYER</h3><p>Explore as Planícies da Terra e comece sua jornada.</p><button id="startSinglePlayer">JOGAR</button></div>
+        <div class="modeCard disabled"><h3>MULTIPLAYER CO-OP</h3><p>Jogue com seus amigos em uma equipe.</p><button disabled>COMING SOON</button></div>
+      </div>
+      <div class="pvpSoon">MODO PVP · COMING SOON</div>
+      <div class="menuActions"><button class="menuButton back" data-menu-back="home">VOLTAR</button></div>
+    </section>
+    <section id="menuCustomizeScreen" class="menuScreen">
+      <h2 class="menuSectionTitle">CUSTOMIZAR PERSONAGEM</h2>
+      <p class="menuSub">Escolha sua raça e personalize a aparência inicial.</p>
+      <div class="customLayout">
+        <div class="customCard">
+          <h3>RAÇAS</h3>
+          <div class="raceChoice"><strong>✦ SAIYAJIN</strong><small>Disponível · Origem inicial: Terra</small></div>
+          <div class="raceChoice locked"><strong>OUTRAS RAÇAS</strong><small>Serão adicionadas e definidas nas próximas etapas.</small></div>
+          <p class="customNote">Por enquanto, somente o Saiyajin está selecionável. As demais raças não foram inventadas nem desbloqueadas.</p>
+        </div>
+        <div class="customCard">
+          <h3>APARÊNCIA INICIAL</h3>
+          <label class="customField">NOME DO PERSONAGEM<input id="customName" type="text" maxlength="18" value="Guerreiro" autocomplete="off"></label>
+          <label class="customField">ESTILO DE CABELO<select id="customHairStyle"><option value="classic">Espetado clássico</option><option value="short">Curto</option><option value="wild">Espetado alto</option></select></label>
+          <label class="customField">COR DO CABELO<select id="customHairColor"><option value="#171923">Preto</option><option value="#5a3828">Castanho</option><option value="#e6c34d">Dourado</option><option value="#e7edf4">Prateado</option><option value="#9b2535">Vermelho</option></select></label>
+          <label class="customField">COR DA ROUPA<select id="customOutfitColor"><option value="#2470b8">Azul</option><option value="#c95d32">Laranja</option><option value="#8a2738">Vermelho escuro</option><option value="#3f805d">Verde</option><option value="#d5dbe4">Branco</option><option value="#303747">Preto</option></select></label>
+          <label class="customField">ALTURA VISUAL <span id="customHeightLabel">100%</span><input id="customHeight" type="range" min="85" max="115" step="1" value="100"></label>
+          <div class="customNote">Estas são opções iniciais do protótipo. Mais estilos, roupas e detalhes serão adicionados ao sistema de personalização.</div>
+          <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px"><button class="menuButton" id="applyCustomization" style="flex:1">SALVAR APARÊNCIA</button><button class="menuButton back" data-menu-back="home">VOLTAR</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="pauseShade">
+  <div id="pausePanel" class="panel" role="dialog" aria-modal="true" aria-label="Jogo pausado">
+    <div class="eyebrow" style="color:var(--cyan);font-size:10px;letter-spacing:.2em;font-weight:900;margin-bottom:5px">DRAGON WORLD RPG</div>
+    <h2>JOGO PAUSADO</h2>
+    <p>O mundo está pausado. O cursor está liberado.</p>
+    <button type="button" id="resumeGameButton">RETOMAR JOGO</button>
+    <button type="button" class="secondary" id="pauseCloseButton">CONTINUAR SEM CAPTURAR O MOUSE</button>
+  </div>
+</div>
+<div id="loading"><div class="box"><h1>DRAGON WORLD RPG</h1><p>Construindo as Planícies da Terra...</p><div class="loadline"></div><div id="error"></div></div></div>
+<script type="module">
+
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const $ = (s)=>document.querySelector(s);
+const loading=$('#loading'),errorBox=$('#error'),hint=$('#hint');
+let renderer,scene,camera,player;
+try {
+  init();
+} catch(err) {
+  console.error(err);
+  errorBox.style.display='block';
+  errorBox.textContent='Não foi possível iniciar o mundo 3D. Confira a conexão com a internet e tente abrir o arquivo novamente.';
+}
+
+function init(){
+  const SAVE_KEY='dragon-world-rpg-local-v1';
+  let savedProfile={};
+  try{savedProfile=JSON.parse(localStorage.getItem(SAVE_KEY)||'{}')||{}}catch(_){savedProfile={}}
+  const playerAppearance={hairStyle:savedProfile.hairStyle||'classic',hairColor:savedProfile.hairColor||'#171923',outfitColor:savedProfile.outfitColor||'#2470b8',height:Number(savedProfile.height)||100};
+  const host=$('#world');
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x8ab8da);
+  scene.fog=new THREE.FogExp2(0x9bbdd0,.00245);
+  camera=new THREE.PerspectiveCamera(63,innerWidth/innerHeight,.1,900);
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+  renderer.domElement.tabIndex=0;renderer.domElement.style.touchAction='none';host.appendChild(renderer.domElement);
+
+  const hemi=new THREE.HemisphereLight(0xd9efff,0x4b6043,1.75);scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffedcf,3.1);sun.position.set(-85,115,65);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-115;sun.shadow.camera.right=115;sun.shadow.camera.top=115;sun.shadow.camera.bottom=-115;sun.shadow.bias=-.00025;scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x9acfff,.65);fill.position.set(80,35,-90);scene.add(fill);
+
+  const mat=(color,roughness=.86,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+  const mats={
+    grass:mat(0x6f9f58),path:mat(0xc4a778),rock:mat(0x777f87),rockLite:mat(0x9a9a8d),bark:mat(0x65452f),leaf:mat(0x2e7547),leaf2:mat(0x4d8b4d),
+    wall:mat(0xd7c9a6),roof:mat(0x7e5140),wood:mat(0x76533a),blue:mat(0x2470b8),dark:mat(0x152438),skin:mat(0xf0bd93),hair:mat(0x171923),pants:mat(0xeee5d3),boot:mat(0x303b4c),gold:mat(0xe2b44d),water:new THREE.MeshStandardMaterial({color:0x4f9baf,roughness:.24,metalness:.1,transparent:true,opacity:.88})
+  };
+
+  // Terreno com ondulações suaves e cores graduais.
+  const WORLD=480,SEG=180;
+  function terrainHeight(x,z){
+    const broad=Math.sin(x*.023)*1.15+Math.cos(z*.019)*1.0;
+    const fine=Math.sin((x+z)*.052)*.32+Math.cos((x-z)*.043)*.23;
+    const centerFade=Math.min(1,Math.hypot(x,z)/33);
+    return (broad+fine)*centerFade;
+  }
+  const groundGeo=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);
+  groundGeo.rotateX(-Math.PI/2);
+  const pos=groundGeo.attributes.position;
+  const colors=[];
+  const low=new THREE.Color(0x5f8f50),mid=new THREE.Color(0x78a65e),high=new THREE.Color(0x9b9a73);
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i),h=terrainHeight(x,z);
+    pos.setY(i,h);
+    const c=h>.9?mid.clone().lerp(high,Math.min(.6,(h-.9)*.16)):low.clone().lerp(mid,Math.max(0,(h+.4)*.32));
+    colors.push(c.r,c.g,c.b);
+  }
+  groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));groundGeo.computeVertexNormals();
+  const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.receiveShadow=true;scene.add(ground);
+
+  // Caminho principal entre a vila e o dojo.
+  const routePoints=[new THREE.Vector3(0,terrainHeight(0,0)+.08,32),new THREE.Vector3(4,terrainHeight(4,0)+.08,12),new THREE.Vector3(2,terrainHeight(2,-18)+.08,-18),new THREE.Vector3(-8,terrainHeight(-8,-35)+.08,-42),new THREE.Vector3(-18,terrainHeight(-18,-62)+.08,-70)];
+  const route=new THREE.CatmullRomCurve3(routePoints);
+  const path=new THREE.Mesh(new THREE.TubeGeometry(route,100,3.1,8,false),mats.path);path.receiveShadow=true;scene.add(path);
+
+  // Bosque, pedras e colinas distantes, distribuídos de forma determinística.
+  function seeded(i){const v=Math.sin(i*127.1+311.7)*43758.5453;return v-Math.floor(v)}
+  function addTree(x,z,scale=1){
+    const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);g.scale.setScalar(scale);
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,2.7,7),mats.bark);trunk.position.y=1.35;trunk.castShadow=true;g.add(trunk);
+    const crown1=new THREE.Mesh(new THREE.IcosahedronGeometry(1.55,1),mats.leaf);crown1.position.set(0,3.05,0);crown1.scale.set(1,1.08,.95);crown1.castShadow=true;g.add(crown1);
+    const crown2=new THREE.Mesh(new THREE.IcosahedronGeometry(1.05,1),mats.leaf2);crown2.position.set(.72,2.75,.1);crown2.castShadow=true;g.add(crown2);scene.add(g);return g;
+  }
+  for(let i=0;i<115;i++){
+    const a=seeded(i+4)*Math.PI*2,r=27+seeded(i+400)*105,x=Math.cos(a)*r,z=Math.sin(a)*r;
+    if(Math.hypot(x-15,z-19)<22||Math.hypot(x+12,z+50)<18)continue;
+    addTree(x,z,.7+seeded(i+900)*.65);
+  }
+  for(let i=0;i<95;i++){
+    const x=(seeded(i+1100)-.5)*270,z=(seeded(i+1300)-.5)*270;
+    if(Math.hypot(x,z)<24||Math.hypot(x+15,z+50)<18)continue;
+    const r=.5+seeded(i+1500)*1.8;
+    const b=new THREE.Mesh(new THREE.DodecahedronGeometry(r,0),seeded(i+1700)>.5?mats.rock:mats.rockLite);
+    b.position.set(x,terrainHeight(x,z)+r*.35,z);b.scale.y=.55+seeded(i+1900)*.55;b.rotation.set(seeded(i+2100),seeded(i+2200),seeded(i+2300));b.castShadow=true;b.receiveShadow=true;scene.add(b);
+  }
+  // Cordilheira no horizonte para dar escala ao mundo.
+  const mountainMat=mat(0x70899c),snowMat=mat(0xcbd8dc);
+  for(let i=0;i<34;i++){
+    const a=(i/34)*Math.PI*2,r=218+seeded(i+2400)*26,h=32+seeded(i+2600)*37,w=13+seeded(i+2800)*15;
+    const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    const mountain=new THREE.Mesh(new THREE.ConeGeometry(w,h,6),mountainMat);mountain.position.set(x,h/2-2,z);mountain.rotation.y=seeded(i+3000)*Math.PI;mountain.castShadow=true;scene.add(mountain);
+    if(h>55){const cap=new THREE.Mesh(new THREE.ConeGeometry(w*.35,h*.25,6),snowMat);cap.position.set(x,h*.82-2,z);cap.rotation.y=mountain.rotation.y;scene.add(cap)}
+  }
+
+  // Pequena vila inicial.
+  function house(x,z,scale=1){
+    const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);g.scale.setScalar(scale);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(8,5.2,7),mats.wall);body.position.y=2.6;body.castShadow=true;body.receiveShadow=true;g.add(body);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(6.3,3.6,4),mats.roof);roof.position.y=6.9;roof.rotation.y=Math.PI/4;roof.scale.z=.9;roof.castShadow=true;g.add(roof);
+    const door=new THREE.Mesh(new THREE.BoxGeometry(1.35,2.6,.16),mats.wood);door.position.set(0,1.3,3.57);g.add(door);
+    const winMat=new THREE.MeshStandardMaterial({color:0x7bb8cf,emissive:0x173d4c,roughness:.3});
+    for(const sx of [-2.45,2.45]){const win=new THREE.Mesh(new THREE.BoxGeometry(1.15,1.15,.15),winMat);win.position.set(sx,2.9,3.58);g.add(win)}
+    const chimney=new THREE.Mesh(new THREE.BoxGeometry(.9,2,.9),mats.rock);chimney.position.set(2.6,7.3,-1.7);g.add(chimney);
+    scene.add(g);return g;
+  }
+  house(17,18,.92);house(31,24,.72);house(24,3,.68);
+  // Dojo de treinamento visível à frente.
+  const dojo=new THREE.Group();dojo.position.set(-17,terrainHeight(-17,-66),-66);
+  const platform=new THREE.Mesh(new THREE.CylinderGeometry(12,13,1.2,12),mats.rockLite);platform.position.y=.6;platform.receiveShadow=true;platform.castShadow=true;dojo.add(platform);
+  const hall=new THREE.Mesh(new THREE.BoxGeometry(12,7,8),mats.wall);hall.position.y=4.4;hall.castShadow=true;dojo.add(hall);
+  const roof=new THREE.Mesh(new THREE.ConeGeometry(10,3.4,4),mats.roof);roof.position.y=9.5;roof.rotation.y=Math.PI/4;roof.scale.z=.78;dojo.add(roof);
+  const front=new THREE.Mesh(new THREE.BoxGeometry(3.2,4.8,.2),mats.wood);front.position.set(0,3.3,4.1);dojo.add(front);
+  for(const sx of [-7,7]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.35,.4,5.6,8),mats.wood);post.position.set(sx,3.2,4);dojo.add(post)}
+  scene.add(dojo);
+
+  // Pequeno lago e margem rochosa.
+  const lakeX=55,lakeZ=-38,lakeY=terrainHeight(lakeX,lakeZ)-.4;
+  const lake=new THREE.Mesh(new THREE.CircleGeometry(15,48),mats.water);lake.rotation.x=-Math.PI/2;lake.position.set(lakeX,lakeY,lakeZ);scene.add(lake);
+  for(let i=0;i<24;i++){const a=i/24*Math.PI*2,x=lakeX+Math.cos(a)*15.6,z=lakeZ+Math.sin(a)*15.6,r=.5+seeded(i+3300)*1.1;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r),mats.rock);rock.position.set(x,terrainHeight(x,z)+.2,z);rock.castShadow=true;scene.add(rock)}
+
+  // Placas de pontos de interesse.
+  const points=[
+    {name:'Vila das Planícies',sub:'Casas e moradores',x:23,z:16,r:15,detail:'Você chegou à Vila das Planícies. Esta será uma das primeiras áreas sociais do mundo.'},
+    {name:'Dojo da Colina',sub:'Área de treinamento',x:-17,z:-66,r:20,detail:'Dojo encontrado! Nesta etapa ele é um ponto de exploração; mestres e treinos serão implementados depois.'},
+    {name:'Lago Sereno',sub:'Ponto de exploração',x:55,z:-38,r:18,detail:'Um lago tranquilo entre as colinas. Locais secretos e recursos poderão ser adicionados aqui futuramente.'}
+  ];
+  function makeLabel(title,subtitle,x,y,z){
+    const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');
+    ctx.fillStyle='rgba(7,17,31,.78)';ctx.beginPath();ctx.roundRect(8,8,496,112,18);ctx.fill();ctx.strokeStyle='rgba(155,216,255,.6)';ctx.lineWidth=3;ctx.stroke();
+    ctx.textAlign='center';ctx.fillStyle='#f6fbff';ctx.font='bold 34px system-ui';ctx.fillText(title,256,57);ctx.fillStyle='#a9c6dc';ctx.font='22px system-ui';ctx.fillText(subtitle,256,91);
+    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));sprite.position.set(x,y,z);sprite.scale.set(13,3.25,1);scene.add(sprite);return sprite;
+  }
+  for(const p of points)makeLabel(p.name,p.sub,p.x,terrainHeight(p.x,p.z)+15,p.z);
+  makeLabel('PLANÍCIES DA TERRA','Região inicial',0,terrainHeight(0,0)+22,-115);
+
+  // Personagem temporário 3D do jogador.
+  player=new THREE.Group();scene.add(player);
+  const skin=mats.skin;
+  const playerClothMat=mat(Number.parseInt(playerAppearance.outfitColor.replace('#',''),16));
+  const playerHairMat=mat(Number.parseInt(playerAppearance.hairColor.replace('#',''),16));
+  const hairSpikes=[];
+  // Tronco arredondado com volume de ombros, cintura e peitoral menos quadrado.
+  const torso=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),playerClothMat);torso.scale.set(.49,.68,.34);torso.position.y=1.43;torso.castShadow=true;player.add(torso);
+  const chest=new THREE.Mesh(new THREE.SphereGeometry(1,22,16),mats.gold);chest.scale.set(.49,.22,.355);chest.position.set(0,1.70,-.045);chest.castShadow=true;player.add(chest);
+  const belt=new THREE.Mesh(new THREE.TorusGeometry(.34,.075,8,24),mats.dark);belt.rotation.x=Math.PI/2;belt.scale.set(1.25,1,.72);belt.position.y=.96;player.add(belt);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.34,20,16),skin);head.position.y=2.27;head.castShadow=true;player.add(head);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(.39,16,12),playerHairMat);hair.scale.set(1.05,.7,1);hair.position.set(0,2.53,-.04);hair.castShadow=true;player.add(hair);
+  for(let i=0;i<7;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.13,.49,6),playerHairMat);spike.position.set((i-3)*.12,2.78+(i%3)*.07,-.02);spike.rotation.z=(i-3)*-.22;spike.castShadow=true;player.add(spike);hairSpikes.push(spike)}
+  const armPivots=[],legPivots=[];
+  function limb(parent,matl,upperLen,lowerLen,width){
+    const g=new THREE.Group();
+    const upper=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),matl);upper.scale.set(width*1.08,upperLen*.72,width*.94);upper.position.y=-upperLen*.48;upper.castShadow=true;g.add(upper);
+    const joint=new THREE.Mesh(new THREE.SphereGeometry(width*.86,14,12),skin);joint.position.y=-upperLen;g.add(joint);
+    const lower=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),matl);lower.scale.set(width*.88,lowerLen*.73,width*.86);lower.position.y=-upperLen-lowerLen*.48;lower.castShadow=true;g.add(lower);
+    const cuff=new THREE.Mesh(new THREE.SphereGeometry(width*.82,14,12),matl);cuff.scale.set(1,.82,1.08);cuff.position.y=-upperLen-lowerLen;g.add(cuff);
+    parent.add(g);return g;
+  }
+  for(const side of [-1,1]){
+    const arm=new THREE.Group();arm.position.set(side*.59,1.78,0);player.add(arm);
+    const shoulder=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),playerClothMat);shoulder.scale.set(.205,.24,.19);shoulder.position.y=-.04;shoulder.castShadow=true;arm.add(shoulder);
+    limb(arm,playerClothMat,.48,.48,.17);armPivots.push(arm);
+    const leg=new THREE.Group();leg.position.set(side*.25,.84,0);player.add(leg);limb(leg,mats.pants,.48,.48,.21);
+    const shoe=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),mats.boot);shoe.scale.set(.22,.12,.34);shoe.position.set(0,-.98,-.045);shoe.castShadow=true;leg.add(shoe);legPivots.push(leg);
+  }
+  const aura=new THREE.Mesh(new THREE.SphereGeometry(1.28,20,16),new THREE.MeshBasicMaterial({color:0x8adfff,transparent:true,opacity:.055,wireframe:true}));aura.position.y=1.35;player.add(aura);
+  player.position.set(0,terrainHeight(0,0),10);
+  player.scale.y=playerAppearance.height/100;
+
+  // Robô de treino: primeiro oponente de demonstração do sistema de combate.
+  const enemy={group:new THREE.Group(),hp:500,maxHp:500,alive:true,respawn:0,attackCooldown:2.2,windup:0,attackFlash:0,stun:0,guarding:false};
+  const robotMat=mat(0x657b91,.38,.58),robotDark=mat(0x202d3d,.42,.45),robotGlow=new THREE.MeshStandardMaterial({color:0x5ee8ff,emissive:0x1aa4d4,emissiveIntensity:1.4,metalness:.35,roughness:.25});
+  const robotHeadMat=mat(0xa5b8c6,.35,.5);
+  const robot=enemy.group;scene.add(robot);
+  const robotCore=new THREE.Mesh(new THREE.BoxGeometry(1.15,1.35,.68),robotMat);robotCore.position.y=1.62;robotCore.castShadow=true;robot.add(robotCore);
+  const robotChest=new THREE.Mesh(new THREE.BoxGeometry(.68,.65,.12),robotDark);robotChest.position.set(0,1.67,.39);robot.add(robotChest);
+  const robotCoreLight=new THREE.Mesh(new THREE.OctahedronGeometry(.24,1),robotGlow);robotCoreLight.position.set(0,1.68,.49);robot.add(robotCoreLight);
+  const robotHead=new THREE.Mesh(new THREE.SphereGeometry(.43,16,12),robotHeadMat);robotHead.position.y=2.63;robotHead.castShadow=true;robot.add(robotHead);
+  const robotVisor=new THREE.Mesh(new THREE.BoxGeometry(.58,.18,.08),robotGlow);robotVisor.position.set(0,2.65,.39);robot.add(robotVisor);
+  const robotAntenna=new THREE.Mesh(new THREE.CylinderGeometry(.035,.07,.43,8),robotDark);robotAntenna.position.set(0,3.08,0);robot.add(robotAntenna);
+  const robotArms=[];
+  for(const side of [-1,1]){
+    const arm=new THREE.Group();arm.position.set(side*.78,2.06,0);robot.add(arm);
+    const upper=new THREE.Mesh(new THREE.CylinderGeometry(.19,.24,.72,10),robotMat);upper.position.y=-.36;upper.castShadow=true;arm.add(upper);
+    const fore=new THREE.Mesh(new THREE.CylinderGeometry(.16,.18,.58,10),robotDark);fore.position.set(0,-.91,.07);fore.castShadow=true;arm.add(fore);
+    const fist=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),robotHeadMat);fist.position.set(0,-1.25,.12);arm.add(fist);robotArms.push(arm);
+  }
+  for(const side of [-1,1]){
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(.2,.25,.83,10),robotDark);leg.position.set(side*.3,.45,0);leg.castShadow=true;robot.add(leg);
+    const foot=new THREE.Mesh(new THREE.BoxGeometry(.43,.2,.55),robotMat);foot.position.set(side*.3,.1,.12);robot.add(foot);
+  }
+  const robotRing=new THREE.Mesh(new THREE.TorusGeometry(1.12,.045,8,32),new THREE.MeshBasicMaterial({color:0x77dfff,transparent:true,opacity:.75}));robotRing.rotation.x=Math.PI/2;robotRing.position.y=.08;robot.add(robotRing);
+  robot.position.set(-17,terrainHeight(-17,-48),-48);
+  const enemyLabel=makeLabel('ROBÔ DE TREINO','Oponente de demonstração',-17,terrainHeight(-17,-48)+7,-48);
+  const targetMarker=new THREE.Mesh(new THREE.TorusGeometry(1.65,.055,8,36),new THREE.MeshBasicMaterial({color:0xffcf75,transparent:true,opacity:.95}));targetMarker.rotation.x=Math.PI/2;targetMarker.visible=false;scene.add(targetMarker);
+
+  // Recursos e efeitos de combate (valores de demonstração, ajustáveis no balanceamento).
+  const combat={hp:1000,maxHp:1000,ki:500,maxKi:500,stamina:100,maxStamina:100,locked:false,charging:false,perfectTimer:0,perfectCooldown:0,dashTimer:0,dashCooldown:0,dashReady:0,dashVector:new THREE.Vector3(),attackCooldown:0,kiCooldown:0,techCooldown:0,vCooldown:0,combo:0,comboTimer:0,attackAnim:0,attackType:'',toastTimer:0,zenkaiReadyAt:Number(savedProfile.zenkaiReadyAt)||0,zenkaiCooldown:Math.max(0,((Number(savedProfile.zenkaiReadyAt)||0)-Date.now())/1000),regenTimer:0};
+  // Progressão do personagem — parâmetros provisórios para esta versão de desenvolvimento.
+  const character={name:(typeof savedProfile.name==='string'&&savedProfile.name.trim()?savedProfile.name.trim().slice(0,18):'Guerreiro'),race:'saiyajin',kiType:'normal',permanentStrengthBonus:Math.max(0,Number(savedProfile.permanentStrengthBonus)||0),level:1,xp:0,xpToNext:100,freePoints:0,levelCap:100,potential:'Adormecido',visited:new Set(),lastTrainingAt:0,lastKiTrainingAt:0,kiReserves:{normal:{current:500,max:500},divine:null,demonic:null,legendary:null},
+    attributes:{strength:10,defense:10,speed:10,energy:10,vitality:10,kiControl:10,intelligence:10}};
+  // Tipos de KI: apenas o Normal está ativo. Multiplicadores dos demais permanecem sem valores até o balanceamento.
+  const kiTypeCatalog={normal:{label:'Normal',player:true,unlocked:true,costMultiplier:1,powerMultiplier:1},divine:{label:'Divino',player:true,unlocked:false,costMultiplier:null,powerMultiplier:null},demonic:{label:'Demoníaco',player:true,unlocked:false,costMultiplier:null,powerMultiplier:null},legendary:{label:'Lendário',player:true,unlocked:false,costMultiplier:null,powerMultiplier:null},primordial:{label:'Primordial',player:false,unlocked:false,costMultiplier:null,powerMultiplier:null},celestial:{label:'Celestial',player:false,unlocked:false,costMultiplier:null,powerMultiplier:null}};
+  const raceCatalog={saiyajin:{label:'Saiyajin',home:'Terra',available:true,levelGrowth:{strength:1,vitality:1}}};
+  const attributeInfo=[
+    ['strength','Força','Aumenta o dano dos ataques físicos.'],['defense','Defesa','Reduz o dano recebido.'],['speed','Velocidade','Melhora o deslocamento e a mobilidade.'],
+    ['energy','Energia','Aumenta o poder das técnicas de KI.'],['vitality','Vitalidade','Aumenta a vida máxima.'],['kiControl','Controle de KI','Melhora a eficiência do consumo de KI.'],['intelligence','Inteligência','Será usada em criação, ciência e organização de torneios.']
+  ];
+  const formatNumber=(n)=>Math.round(n).toLocaleString('pt-BR');
+  function calculateBP(){const a=character.attributes;return Math.round(500+character.level*75+a.strength*18+a.defense*14+a.speed*12+a.energy*22+a.vitality*12+a.kiControl*16+a.intelligence*5)}
+  function refreshDerivedStats(restore=false){
+    const a=character.attributes;const oldHp=combat.maxHp,oldKi=combat.maxKi,oldSta=combat.maxStamina;
+    combat.maxHp=1000+(a.vitality-10)*25+(character.level-1)*12;
+    combat.maxKi=500+(a.energy-10)*18+(a.kiControl-10)*20;
+    combat.maxStamina=100+(a.speed-10)*2+(character.level-1)*1;
+    if(restore){combat.hp=Math.min(combat.maxHp,combat.hp+Math.max(0,combat.maxHp-oldHp)*.8);combat.ki=Math.min(combat.maxKi,combat.ki+Math.max(0,combat.maxKi-oldKi)*.8);combat.stamina=Math.min(combat.maxStamina,combat.stamina+Math.max(0,combat.maxStamina-oldSta)*.8)}
+    else{combat.hp=Math.min(combat.hp,combat.maxHp);combat.ki=Math.min(combat.ki,combat.maxKi);combat.stamina=Math.min(combat.stamina,combat.maxStamina)}
+    updateCombatUI();updateCharacterUI();
+  }
+  function getCurrentKiType(){return kiTypeCatalog[character.kiType]||kiTypeCatalog.normal;}
+  function getKiCostMultiplier(){const type=getCurrentKiType();return type.costMultiplier??1;}
+  function getKiPowerMultiplier(){const type=getCurrentKiType();return type.powerMultiplier??1;}
+  function updateKIUI(){
+    const type=getCurrentKiType();
+    const current=Math.floor(combat.ki),maximum=Math.floor(combat.maxKi);
+    if($('#raceTag'))$('#raceTag').textContent=`RAÇA: ${(raceCatalog[character.race]||raceCatalog.saiyajin).label.toUpperCase()}`;
+    if($('#kiCurrentName'))$('#kiCurrentName').textContent=`KI ${type.label}`;
+    if($('#kiCurrentDescription'))$('#kiCurrentDescription').textContent='Energia padrão disponível desde o início.';
+    if($('#kiCurrentStatus'))$('#kiCurrentStatus').textContent='ATIVO';
+    if($('#kiReserveValue'))$('#kiReserveValue').textContent=`${current} / ${maximum}`;
+    if($('#kiReserveBar'))$('#kiReserveBar').style.width=`${maximum?current/maximum*100:0}%`;
+    character.kiReserves.normal={current, max:maximum};
+    if($('#kiTrainingStatus'))$('#kiTrainingStatus').textContent=`Controle de KI atual: ${character.attributes.kiControl} · treinamento disponível no Dojo.`;
+  }
+  function switchProfileTab(tabId){
+    document.querySelectorAll('#characterPanel .profileTab').forEach(el=>el.classList.toggle('active',el.id===tabId));
+    document.querySelectorAll('#characterPanel [data-profile-tab]').forEach(btn=>{const active=btn.dataset.profileTab===tabId;btn.classList.toggle('active',active);btn.setAttribute('aria-selected',active?'true':'false')});
+    if(tabId==='kiMain')updateKIUI();
+  }
+  function trainKiControl(){
+    const p=nearPoint();
+    if(!p||p.name!=='Dojo da Colina'){toast('O treino de Controle de KI só pode ser feito no Dojo da Colina.');return;}
+    const now=performance.now()/1000;
+    const remaining=20-(now-character.lastKiTrainingAt);
+    if(remaining>0){toast(`Treino em recuperação. Aguarde ${Math.ceil(remaining)} s.`);return;}
+    character.lastKiTrainingAt=now;
+    character.attributes.kiControl+=1;
+    gainXP(15,'Treino de Controle de KI');
+    refreshDerivedStats(true);
+    updateKIUI();
+    setHint('Controle de KI aprimorado!','Você treinou no Dojo da Colina e melhorou a eficiência do uso de energia.');
+    toast('CONTROLE DE KI +1 · +15 XP');
+  }
+  function updateCharacterUI(){
+    $('#profileName').textContent=character.name;
+    $('#profileLevel').textContent=`Nível ${character.level}`;$('#profileXP').textContent=`${Math.floor(character.xp)} / ${character.xpToNext} XP`;
+    $('#profileKiType').textContent=`KI: ${(getCurrentKiType().label||'Normal').toUpperCase()}`;$('#freePoints').textContent=character.freePoints;
+    updateZenkaiUI();
+    $('#xpBar').style.width=`${Math.min(100,character.xp/character.xpToNext*100)}%`;
+    $('#xpNextText').textContent=`Faltam ${Math.max(0,Math.ceil(character.xpToNext-character.xp))} XP para o próximo nível.`;
+    $('#exploreProgress').textContent=`${character.visited.size} de ${points.length} locais registrados`;updateKIUI();
+    const list=$('#attributeList');list.innerHTML='';
+    for(const [key,label,desc] of attributeInfo){const row=document.createElement('div');row.className='statRow';const name=document.createElement('div');name.innerHTML=`<b>${label}</b><div class="muted">${desc}</div>`;const value=document.createElement('div');value.className='statValue';value.textContent=character.attributes[key];const btn=document.createElement('button');btn.textContent='+';btn.title=`Adicionar ponto em ${label}`;btn.disabled=character.freePoints<=0;btn.addEventListener('click',()=>allocatePoint(key));row.append(name,value,btn);list.appendChild(row)}
+  }
+  function formatClock(seconds){const s=Math.max(0,Math.ceil(seconds));return `${Math.floor(s/60).toString().padStart(2,'0')}:${(s%60).toString().padStart(2,'0')}`;}
+  function updateZenkaiUI(){
+    const bonus=Math.max(0,character.permanentStrengthBonus*100);
+    const remain=Math.max(0,(combat.zenkaiReadyAt-Date.now())/1000);
+    const bonusEl=$('#zenkaiBonus'),statusEl=$('#zenkaiStatus');
+    if(bonusEl)bonusEl.textContent=`+${bonus.toFixed(1).replace('.0','')}%`;
+    if(statusEl)statusEl.textContent=remain>0?`Recarga: ${formatClock(remain)}`:'Pronta · exige HP de 20% ou menos · tecla Z';
+  }
+  function saveLocalProfile(){
+    try{localStorage.setItem(SAVE_KEY,JSON.stringify({name:character.name,hairStyle:playerAppearance.hairStyle,hairColor:playerAppearance.hairColor,outfitColor:playerAppearance.outfitColor,height:playerAppearance.height,permanentStrengthBonus:character.permanentStrengthBonus,zenkaiReadyAt:combat.zenkaiReadyAt}));}catch(err){console.warn('Não foi possível salvar o perfil local.',err)}
+  }
+  function applyCustomization(){
+    const name=$('#customName').value.trim().slice(0,18)||'Guerreiro';
+    character.name=name;playerAppearance.hairStyle=$('#customHairStyle').value;playerAppearance.hairColor=$('#customHairColor').value;playerAppearance.outfitColor=$('#customOutfitColor').value;playerAppearance.height=Number($('#customHeight').value)||100;
+    playerClothMat.color.set(playerAppearance.outfitColor);playerHairMat.color.set(playerAppearance.hairColor);player.scale.y=playerAppearance.height/100;
+    const style=playerAppearance.hairStyle;
+    hair.scale.y=style==='short'?.54:style==='wild'?.9:.7;
+    hairSpikes.forEach((spike,i)=>{spike.visible=style!=='short'||i%2===0;spike.scale.y=style==='short'?.7:style==='wild'?1.3:1;spike.position.y=(style==='short'?2.69:style==='wild'?2.86:2.78)+(i%3)*(style==='wild'?.1:.07)});
+    $('#customHeightLabel').textContent=`${playerAppearance.height}%`;
+    updateCharacterUI();saveLocalProfile();toast('APARÊNCIA SALVA!');
+  }
+  function levelUp(){
+    character.level++;character.xpToNext=Math.round(100*Math.pow(character.level,1.32));character.freePoints+=3;
+    // Bônus de crescimento automático inicial do Saiyajin; os valores raciais serão refinados no sistema de raças.
+    character.attributes.strength+=1;character.attributes.vitality+=1;
+    refreshDerivedStats(true);toast(`SUBIU DE NÍVEL! Agora você é nível ${character.level}. +3 pontos de atributo.`);
+  }
+  function gainXP(amount,reason='Progresso'){if(amount<=0)return;character.xp+=amount;let levels=0;while(character.xp>=character.xpToNext&&character.level<character.levelCap){character.xp-=character.xpToNext;levelUp();levels++}updateCharacterUI();if(levels===0)toast(`+${amount} XP · ${reason}`);}
+  function allocatePoint(key){if(character.freePoints<=0)return;character.attributes[key]++;character.freePoints--;refreshDerivedStats(false);toast(`Ponto distribuído: ${attributeInfo.find(a=>a[0]===key)[1]}.`)}
+  function toggleCharacterPanel(force){const panel=$('#characterPanel'),shade=$('#profileShade');const open=force===undefined?panel.style.display!=='block':force;panel.style.display=open?'block':'none';shade.style.display=open?'block':'none';if(open){clearInputState();releaseMouseLock();switchProfileTab('profileMain');updateCharacterUI()}else if(!paused){requestMouseLock()}}
+  function toggleScanner(force){const panel=$('#scannerPanel');const open=force===undefined?panel.style.display!=='block':force;panel.style.display=open?'block':'none';document.body.classList.toggle('scouter-active',open);if(open){clearInputState();releaseMouseLock()}else if(!paused){requestMouseLock()}if(!open)return;$('#scanPlayerValue').textContent=`${formatNumber(calculateBP())} BP`;$('#scanTargetValue').textContent=enemy.alive?`${formatNumber(650)} BP`:'INATIVO';$('#scanNote').textContent='Os dois valores são atualizados durante a exploração.';}
+  function setHudVisible(visible){$('#status').style.display=visible?'block':'none';$('#statusToggle').style.display=visible?'none':'block';}
+  function setControlsVisible(visible){$('#controls').style.display=visible?'block':'none';$('#controlsToggle').style.display=visible?'none':'block';}
+  $('#statusClose').addEventListener('click',()=>setHudVisible(false));$('#statusToggle').addEventListener('click',()=>setHudVisible(true));
+  $('#controlsClose').addEventListener('click',()=>setControlsVisible(false));$('#controlsToggle').addEventListener('click',()=>setControlsVisible(true));
+
+  $('#closeCharacter').addEventListener('click',()=>toggleCharacterPanel(false));$('#profileShade').addEventListener('click',()=>toggleCharacterPanel(false));
+  document.querySelectorAll('#characterPanel [data-profile-tab]').forEach(btn=>btn.addEventListener('click',()=>switchProfileTab(btn.dataset.profileTab)));
+  $('#trainKiControl').addEventListener('click',trainKiControl);
+  $('#closeScanner').addEventListener('click',()=>toggleScanner(false));
+  updateCharacterUI();
+
+  const projectiles=[],combatEffects=[];
+  const beamCharge={active:false,timer:0,damage:0,orb:new THREE.Mesh(new THREE.SphereGeometry(.34,20,16),new THREE.MeshBasicMaterial({color:0x9cecff,transparent:true,opacity:.72} ))};
+  beamCharge.orb.position.set(0,2.05,-.72);beamCharge.orb.visible=false;player.add(beamCharge.orb);
+  function toast(message){const el=$('#combatToast');el.textContent=message;el.classList.add('show');combat.toastTimer=1.65;}
+  function updateCombatUI(){
+    updateKIUI();
+    $('#hpText').textContent=`${Math.ceil(combat.hp)} / ${combat.maxHp}`;$('#hpBar').style.width=`${combat.hp/combat.maxHp*100}%`;
+    $('#kiText').textContent=`${Math.floor(combat.ki)} / ${combat.maxKi}`;$('#kiBar').style.width=`${combat.ki/combat.maxKi*100}%`;
+    $('#staminaText').textContent=`${Math.ceil(combat.stamina)} / ${combat.maxStamina}`;$('#staminaBar').style.width=`${combat.stamina/combat.maxStamina*100}%`;
+    $('#targetPanel').style.display=combat.locked?'block':'none';
+    $('#targetHpText').textContent=`${Math.ceil(enemy.hp)} / ${enemy.maxHp}`;$('#targetHpBar').style.width=`${Math.max(0,enemy.hp/enemy.maxHp*100)}%`;
+  }
+  function spawnEffect(position,color=0x8feaff,size=1){
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.55*size,.075*size,8,28),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.95}));
+    ring.position.copy(position);ring.rotation.x=Math.PI/2;scene.add(ring);combatEffects.push({mesh:ring,life:.42,max:.42,kind:'ring'});
+    const flash=new THREE.Mesh(new THREE.SphereGeometry(.24*size,12,10),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8}));flash.position.copy(position);scene.add(flash);combatEffects.push({mesh:flash,life:.2,max:.2,kind:'flash'});
+  }
+  function enemyDamage(amount,label='Acerto'){
+    if(!enemy.alive)return;
+    enemy.hp=Math.max(0,enemy.hp-amount);enemy.stun=Math.max(enemy.stun,.38);enemy.attackFlash=.22;robotCoreLight.material.emissiveIntensity=3.2;gainXP(Math.max(2,Math.round(amount/35)),'Treino de combate');
+    spawnEffect(robot.position.clone().add(new THREE.Vector3(0,1.6,.55)),0xffd080,Math.min(1.8,.7+amount/120));
+    toast(`${label}: ${Math.round(amount)} de dano`);
+    if(enemy.hp<=0){enemy.alive=false;enemy.respawn=5;robot.visible=false;enemyLabel.visible=false;targetMarker.visible=false;combat.locked=false;gainXP(35,'Robô de treino derrotado');toast('Robô desativado! +35 XP de conclusão. Ele será reativado em alguns segundos.');}
+    updateCombatUI();
+  }
+  function targetDirection(){
+    if(combat.locked&&enemy.alive){const v=enemy.group.position.clone().sub(player.position);v.y=0;if(v.lengthSq()>.001)return v.normalize();}
+    return new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)).normalize();
+  }
+  function findEnemyInFront(maxDistance=4.3){
+    if(!enemy.alive)return false;
+    const to=enemy.group.position.clone().sub(player.position);to.y=0;const d=to.length();if(d>maxDistance||d<.001)return false;
+    const facing=targetDirection();return to.normalize().dot(facing)>.25;
+  }
+  function meleeAttack(kind){
+    if(combat.attackCooldown>0||combat.stamina<8||flying)return;
+    // O modelo usa frente local -Z; alinhar tronco e membros com a direção da câmera evita golpes para trás.
+    player.rotation.y=yaw;
+    const dashAttack=combat.dashReady>0;
+    const cost=kind==='kick'?15:9;if(combat.stamina<cost)return;
+    combat.stamina-=cost;combat.attackCooldown=kind==='kick'?.62:.42;combat.attackAnim=kind==='kick'?.48:.42;combat.attackType=kind;
+    if(combat.comboTimer>0)combat.combo=Math.min(4,combat.combo+1);else combat.combo=1;combat.comboTimer=1.05;
+    const hit=findEnemyInFront(dashAttack?8.5:(kind==='kick'?4.7:3.9));
+    if(dashAttack){combat.dashReady=0;toast('ATAQUE DE DASH!');}
+    if(hit){let dmg=(kind==='kick'?58:36)*(1+(character.attributes.strength-10)*.025)*(1+character.permanentStrengthBonus)*(1+(combat.combo-1)*.12)*(dashAttack?1.55:1);enemyDamage(dmg,dashAttack?'Ataque de dash':(kind==='kick'?'Chute':'Soco'));}
+    else{toast(dashAttack?'Investida ofensiva!':(kind==='kick'?'Chute':'Soco')+' no ar');}
+  }
+  function fireProjectile({damage=42,cost=20,speed=34,size=.28,color=0x71dcff,label='Rajada de KI',cooldown=.42,beam=false,life=3.2,ignoreCooldown=false}={}){
+    player.rotation.y=yaw;
+    const effectiveCost=Math.max(0,Math.round(cost*Math.max(.65,1-(character.attributes.kiControl-10)*.008)*getKiCostMultiplier()));
+    if(combat.ki<effectiveCost||(!ignoreCooldown&&combat.kiCooldown>0)){toast('KI insuficiente ou técnica recarregando.');return;}
+    combat.ki-=effectiveCost;if(!ignoreCooldown)combat.kiCooldown=cooldown;
+    const dir=targetDirection();const origin=player.position.clone().add(new THREE.Vector3(0,1.65,0)).addScaledVector(dir,1.1);
+    const group=new THREE.Group();
+    const orb=new THREE.Mesh(new THREE.SphereGeometry(size,20,14),new THREE.MeshBasicMaterial({color}));if(beam)orb.scale.set(.72,.72,6.8);group.add(orb);
+    const halo=new THREE.Mesh(new THREE.SphereGeometry(size*1.55,16,12),new THREE.MeshBasicMaterial({color,transparent:true,opacity:beam?.24:.18,wireframe:true}));if(beam)halo.scale.set(.8,.8,7.2);group.add(halo);
+    group.position.copy(origin);if(beam)group.lookAt(origin.clone().add(dir));scene.add(group);
+    const scaledDamage=damage*(1+(character.attributes.energy-10)*.025)*getKiPowerMultiplier();projectiles.push({group,dir,speed,damage:scaledDamage,life:beam?Math.min(2,life):life,label,size,beam});spawnEffect(origin,color,.6);updateCombatUI();
+  }
+  function specialTechnique(){
+    const vCost=Math.max(90,Math.round(180*Math.max(.65,1-(character.attributes.kiControl-10)*.008)*getKiCostMultiplier()));
+    if(combat.vCooldown>0||combat.ki<vCost){toast(`A técnica V exige ${vCost} KI e tempo de recarga.`);return;}
+    combat.ki-=vCost;combat.vCooldown=9;combat.kiCooldown=0;toast('TÉCNICA ESPECIAL V — DISPARO CINEMATOGRÁFICO!');
+    fireProjectile({damage:235,cost:0,speed:25,size:1.05,color:0xffd77b,label:'Técnica especial V',cooldown:0});
+    combat.attackAnim=.5;combat.attackType='special';updateCombatUI();
+  }
+  function useTechnique(slot){
+    const demo={
+      '1':{damage:92,cost:55,speed:31,size:.72,color:0x8eeaff,label:'Feixe de KI concentrado'},
+      '2':{damage:78,cost:60,speed:27,size:.58,color:0xffaa68,label:'Técnica 2 · impacto energético'},
+      '3':{damage:66,cost:70,speed:0,size:0,color:0x9bcaff,label:'Técnica 3 · onda de impacto'},
+      '4':{damage:0,cost:40,speed:0,size:0,color:0x9ffff0,label:'Técnica 4 · passo relâmpago'},
+      '5':{damage:125,cost:105,speed:22,size:.82,color:0xc6a2ff,label:'Técnica 5 · teletransporte'}
+    }[slot];
+    const effectiveCost=demo?Math.max(0,Math.round(demo.cost*Math.max(.65,1-(character.attributes.kiControl-10)*.008)*getKiCostMultiplier())):0;
+    if(!demo||combat.techCooldown>0||combat.ki<effectiveCost){toast('Técnica indisponível: confira KI e recarga.');return;}
+    combat.ki-=effectiveCost;combat.techCooldown=.75;player.rotation.y=yaw;
+    if(slot==='1'){
+      beamCharge.active=true;beamCharge.timer=.82;beamCharge.damage=demo.damage;combat.attackAnim=.82;combat.attackType='beamCharge';
+      toast('CARREGANDO FEIXE DE KI...');setHint('Feixe concentrado','As duas mãos estão reunindo energia. O disparo será lançado após a preparação.');updateCombatUI();return;
+    }
+    if(slot==='3'){
+      const d=enemy.group.position.distanceTo(player.position);if(enemy.alive&&d<11)enemyDamage(demo.damage,'Onda de impacto');else toast('Onda de impacto!');
+      spawnEffect(player.position.clone().add(new THREE.Vector3(0,.3,0)),demo.color,3.4);
+    }else if(slot==='4'){
+      const dir=targetDirection();combat.dashVector.copy(dir);combat.dashTimer=.25;combat.dashCooldown=.75;toast('Passo relâmpago!');
+    }else if(slot==='5'){
+      const dir=targetDirection();const start=player.position.clone();const dest=start.clone().addScaledVector(dir,enemy.alive&&start.distanceTo(robot.position)<28?Math.min(13,start.distanceTo(robot.position)-2.8):11);
+      spawnEffect(start,0xc6a2ff,2.0);player.visible=false;setTimeout(()=>{player.position.x=THREE.MathUtils.clamp(dest.x,-205,205);player.position.z=THREE.MathUtils.clamp(dest.z,-205,205);player.position.y=terrainHeight(player.position.x,player.position.z)+(flying?6.5:0);player.visible=true;spawnEffect(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc6a2ff,2.4);},95);
+      if(enemy.alive&&player.position.distanceTo(robot.position)<4.2)enemyDamage(demo.damage,'Teletransporte ofensivo');toast('TELETRANSPORTE!');
+    }else if(slot==='1'){fireProjectile({...demo,beam:true});}
+    else fireProjectile(demo);
+    updateCombatUI();
+  }
+  function startDash(){
+    if(combat.dashCooldown>0||combat.stamina<18)return;
+    let dir=new THREE.Vector3();const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+    if(keys.w||keys.arrowup)dir.add(forward);if(keys.s||keys.arrowdown)dir.sub(forward);if(keys.d||keys.arrowright)dir.add(right);if(keys.a||keys.arrowleft)dir.sub(right);
+    if(dir.lengthSq()<.001)dir.copy(targetDirection());dir.normalize();combat.dashVector.copy(dir);combat.dashTimer=.22;combat.dashCooldown=1.15;combat.dashReady=.72;combat.stamina-=18;toast('Dash! Clique para executar um ataque de dash.');updateCombatUI();
+  }
+  function perfectBlock(){
+    if(combat.perfectCooldown>0||combat.stamina<12){toast('Bloqueio perfeito recarregando ou stamina baixa.');return;}
+    combat.perfectTimer=.48;combat.perfectCooldown=1.1;combat.stamina-=12;toast('Prepare-se: bloqueio perfeito!');updateCombatUI();
+  }
+  function lockTarget(){
+    if(!enemy.alive){toast('Não há alvo ativo.');return;}
+    const d=player.position.distanceTo(enemy.group.position);
+    if(d>85){toast('O robô está longe demais para fixar.');return;}
+    combat.locked=!combat.locked;targetMarker.visible=combat.locked;
+    toast(combat.locked?'Alvo fixado: Robô de Treino':'Alvo liberado.');updateCombatUI();
+  }
+  function activateSaiyanImpact(){
+    if(character.race!=='saiyajin'){toast('Esta habilidade racial é exclusiva dos Saiyajins.');return;}
+    if(combat.hp>combat.maxHp*.20){toast('Super Onda de Impacto exige 20% de HP ou menos.');setHint('Requisito não atendido','Reduza seu HP até 20% ou menos para ativar a habilidade racial.');return;}
+    const remaining=(combat.zenkaiReadyAt-Date.now())/1000;
+    if(remaining>0){toast(`Super Onda de Impacto recarregando: ${formatClock(remaining)}.`);return;}
+    combat.zenkaiReadyAt=Date.now()+600000;combat.zenkaiCooldown=600;
+    character.permanentStrengthBonus+=.2;
+    combat.regenTimer=10;
+    const origin=player.position.clone();origin.y=terrainHeight(player.position.x,player.position.z)+.38;
+    spawnEffect(origin,0xffd66b,5.6);
+    if(enemy.alive){
+      const away=robot.position.clone().sub(player.position);away.y=0;
+      const distanceToEnemy=away.length();
+      if(distanceToEnemy<34){
+        if(away.lengthSq()<.001)away.set(0,0,1);else away.normalize();
+        const push=26+Math.max(0,18-distanceToEnemy)*.55;
+        robot.position.x=THREE.MathUtils.clamp(robot.position.x+away.x*push,-205,205);
+        robot.position.z=THREE.MathUtils.clamp(robot.position.z+away.z*push,-205,205);
+        robot.position.y=terrainHeight(robot.position.x,robot.position.z);
+        enemy.stun=2.2;enemy.windup=0;enemy.attackCooldown=3.2;
+        spawnEffect(robot.position.clone().add(new THREE.Vector3(0,1.5,0)),0xffd66b,2.2);
+      }
+    }
+    saveLocalProfile();updateCharacterUI();
+    toast('SUPER ONDA DE IMPACTO! ZENKAI: FORÇA PERMANENTE +20% · REGENERAÇÃO ATIVA');
+    setHint('SUPER ONDA DE IMPACTO','Zenkai permanente +20% de força física. Regeneração de 10% da vida ao longo de 10 segundos. Recarga: 10 minutos.');
+  }
+
+  // Controles, câmera em Shift Lock e estados robustos de entrada.
+  const keys=Object.create(null);
+  let yaw=0,pitch=.2,distance=8.5,dragging=false,lastX=0,lastY=0,leftDown=false,leftMoved=false,leftStartX=0,leftStartY=0;
+  let flying=false,verticalVelocity=0,boostTime=0,boostCooldown=0,lastW=0,walkPhase=0,lastSpaceTap=-Infinity,jumpVelocity=0;
+  let paused=false,mouseLockRequested=false;
+  const DOUBLE_SPACE_MS=360;
+  let currentHint='Explore as Planícies da Terra.';
+  const clock=new THREE.Clock();
+  const target=new THREE.Vector3();
+  const camDir=new THREE.Vector3();
+  function setHint(main,sub=''){hint.innerHTML=`${main}${sub?`<small>${sub}</small>`:''}`}
+  function nearPoint(){let nearest=null,best=Infinity;for(const p of points){const d=Math.hypot(player.position.x-p.x,player.position.z-p.z);if(d<p.r&&d<best){nearest=p;best=d}}return nearest}
+  function updateInterface(){
+    $('#position').textContent=`X ${Math.round(player.position.x)} · Z ${Math.round(player.position.z)}`;
+    $('#profileFlightState').textContent=`VOO: ${flying?'ATIVADO':jumpVelocity>0?'SALTO':'DESATIVADO'}`;
+    updateCombatUI();
+    if(paused)return;
+    if(combat.charging){setHint('Carregando KI...','Segure C para recuperar energia. Evite receber ataques enquanto carrega.');return;}
+    const point=nearPoint();
+    if(point){setHint(`${point.name}`,`Pressione E para explorar este local.`)}
+    else if(flying){setHint('Voo ativado.','Use WASD para se deslocar e Shift para acelerar. Pressione Espaço para pousar.')}
+    else if(jumpVelocity>0){setHint('Salto!','Toque Espaço novamente rapidamente para ativar o voo.')}
+    else {setHint('Explore as Planícies da Terra.','Clique no cenário para capturar o mouse e girar a câmera. Pressione ESC para pausar.')}
+  }
+  function interact(){const p=nearPoint();if(p){setHint(p.detail,'Este ponto foi registrado na sua exploração.');if(!character.visited.has(p.name)){character.visited.add(p.name);gainXP(25,'Novo local explorado');updateCharacterUI();}if(p.name==='Dojo da Colina'){const now=performance.now()/1000;if(now-character.lastTrainingAt>=8){character.lastTrainingAt=now;gainXP(15,'Treinamento no Dojo');setHint('Treinamento realizado!','Você ganhou experiência. Volte depois para continuar treinando.');}else{setHint('O treino ainda está em andamento.','Aguarde um pouco antes de realizar outra sessão.');}}}else{setHint('Não há nada para interagir por perto.','Aproxime-se da Vila, do Dojo ou do Lago.')}}
+  function clearInputState(){
+    for(const k of Object.keys(keys))keys[k]=false;
+    combat.charging=false;leftDown=false;leftMoved=false;dragging=false;boostTime=0;
+  }
+  function requestMouseLock(){
+    if(paused||!renderer?.domElement||document.pointerLockElement===renderer.domElement||mouseLockRequested)return;
+    if(typeof renderer.domElement.requestPointerLock!=='function'){
+      $('#cameraMode').textContent='CÂMERA: BLOQUEIO DE MOUSE NÃO SUPORTADO';
+      setHint('Este navegador não oferece Shift Lock.','Tente usar um navegador de computador compatível com Pointer Lock.');
+      return;
+    }
+    try{
+      // Chamado diretamente no clique de JOGAR/RETOMAR para aproveitar a ativação do usuário.
+      mouseLockRequested=true;
+      const result=renderer.domElement.requestPointerLock();
+      if(result&&typeof result.catch==='function')result.catch(()=>{mouseLockRequested=false;$('#cameraMode').textContent='CÂMERA: CLIQUE PARA ATIVAR';setHint('A câmera precisa do Shift Lock.','Clique no cenário para capturar o mouse; depois mova o mouse para girar a visão.')});
+      window.setTimeout(()=>{if(mouseLockRequested&&document.pointerLockElement!==renderer.domElement){mouseLockRequested=false;$('#cameraMode').textContent='CÂMERA: CLIQUE PARA ATIVAR';}},700);
+    }catch(err){mouseLockRequested=false;$('#cameraMode').textContent='CÂMERA: CLIQUE PARA ATIVAR';}
+  }
+  function releaseMouseLock(){
+    if(document.pointerLockElement===renderer.domElement&&document.exitPointerLock)document.exitPointerLock();
+    mouseLockRequested=false;
+  }
+  function pauseGame(){
+    if(paused)return;
+    paused=true;clearInputState();releaseMouseLock();
+    $('#pauseShade').style.display='grid';
+    $('#cameraMode').textContent='CÂMERA: LIBERADA';$('#cameraMode').classList.remove('locked');
+    setHint('Jogo pausado.','Clique em Retomar Jogo para continuar.');
+  }
+  function resumeGame(capture=true){
+    paused=false;$('#pauseShade').style.display='none';clearInputState();
+    if(capture)requestMouseLock();
+    setHint('Explore as Planícies da Terra.','WASD movimenta · mouse gira a câmera · clique esquerdo soca · clique direito chuta.');
+  }
+  function togglePause(){if(paused)resumeGame(true);else pauseGame();}
+  function toggleFlight(){
+    if(flying){flying=false;verticalVelocity=0;jumpVelocity=0;player.position.y=terrainHeight(player.position.x,player.position.z);setHint('Voo desativado.','Você voltou ao solo.');}
+    else{flying=true;jumpVelocity=0;verticalVelocity=0;player.position.y=Math.max(player.position.y,terrainHeight(player.position.x,player.position.z)+5);setHint('Voo ativado!','Use WASD para se deslocar, Shift para acelerar e Espaço para pousar.');}
+  }
+  function handleSpaceTap(){
+    const now=performance.now();
+    if(flying){if(now-lastSpaceTap<=DOUBLE_SPACE_MS){toggleFlight();lastSpaceTap=-Infinity;return;}lastSpaceTap=now;return;}
+    if(now-lastSpaceTap<=DOUBLE_SPACE_MS){toggleFlight();lastSpaceTap=-Infinity;return;}
+    lastSpaceTap=now;
+    if(player.position.y<=terrainHeight(player.position.x,player.position.z)+.08){jumpVelocity=9.2;setHint('Salto!','Toque Espaço novamente rapidamente para ativar o voo.');}
+  }
+  function onDown(e){
+    if(paused)return;
+    // Enquanto a câmera não estiver capturada, o clique serve apenas para ativar Shift Lock.
+    if(document.pointerLockElement!==renderer.domElement){e.preventDefault();requestMouseLock();return;}
+    if(e.button===0){e.preventDefault();leftDown=true;meleeAttack('punch');}
+    if(e.button===2){e.preventDefault();meleeAttack('kick');}
+    if(e.button===1){e.preventDefault();lockTarget();}
+  }
+  function onMove(e){
+    if(document.pointerLockElement===renderer.domElement){
+      yaw-=e.movementX*.0028;
+      pitch=THREE.MathUtils.clamp(pitch+e.movementY*.0022,-.24,.82);
+      return;
+    }
+    if(!dragging)return;
+    const dx=e.clientX-lastX,dy=e.clientY-lastY;
+    if(Math.hypot(e.clientX-leftStartX,e.clientY-leftStartY)>5)leftMoved=true;
+    if(leftMoved){yaw-=dx*.0052;pitch=THREE.MathUtils.clamp(pitch+dy*.0038,-.24,.82);}
+    lastX=e.clientX;lastY=e.clientY;
+  }
+  function onUp(e){if(e.button===0){leftDown=false;dragging=false;}}
+  renderer.domElement.addEventListener('mousedown',onDown);
+  window.addEventListener('mouseup',onUp);
+  window.addEventListener('mousemove',onMove);
+  // Em telas touch sem Pointer Lock, arrastar um dedo controla a câmera sem disparar ataques.
+  let touchLookId=null,touchLookX=0,touchLookY=0;
+  renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!paused){touchLookId=e.pointerId;touchLookX=e.clientX;touchLookY=e.clientY;renderer.domElement.setPointerCapture?.(e.pointerId);}});
+  renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&touchLookId===e.pointerId&&document.pointerLockElement!==renderer.domElement){const dx=e.clientX-touchLookX,dy=e.clientY-touchLookY;yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch+dy*.004,-.24,.82);touchLookX=e.clientX;touchLookY=e.clientY;}});
+  renderer.domElement.addEventListener('pointerup',e=>{if(touchLookId===e.pointerId)touchLookId=null;});
+  renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+  renderer.domElement.addEventListener('wheel',e=>{distance=THREE.MathUtils.clamp(distance+e.deltaY*.008,4.5,18)},{passive:true});
+  document.addEventListener('pointerlockchange',()=>{
+    const locked=document.pointerLockElement===renderer.domElement;
+    $('#cameraMode').textContent=locked?'CÂMERA: SHIFT LOCK ATIVO':paused?'CÂMERA: LIBERADA':'CÂMERA: CLIQUE PARA CAPTURAR';
+    $('#cameraMode').classList.toggle('locked',locked);
+    document.body.classList.toggle('pointer-locked',locked);
+    mouseLockRequested=false;
+    clearInputState();
+    if(locked){setHint('Câmera em Shift Lock.','Mova o mouse para olhar; clique esquerdo soca e clique direito chuta.');}
+  });
+  document.addEventListener('pointerlockerror',()=>{mouseLockRequested=false;$('#cameraMode').textContent='CÂMERA: ARRASTE PARA GIRAR';setHint('Captura do mouse indisponível.','Você ainda pode arrastar o mouse para controlar a câmera.')});
+  // Menu principal, seleção de modo e personalização inicial.
+  const menuRoot=$('#mainMenu');
+  let gameStarted=false;
+  function showMenuScreen(id){document.querySelectorAll('#mainMenu .menuScreen').forEach(el=>el.classList.toggle('active',el.id===id));}
+  function startSinglePlayer(){gameStarted=true;paused=false;document.body.classList.add('game-running');renderer.domElement.focus({preventScroll:true});requestMouseLock();menuRoot.style.display='none';setHint('Bem-vindo às Planícies da Terra!',`Prepare-se, ${character.name}. A câmera inicia em Shift Lock; mova o mouse para olhar ao redor.`);}
+  $('#menuPlay').addEventListener('click',()=>showMenuScreen('menuModes'));
+  $('#menuCustomize').addEventListener('click',()=>{ $('#customName').value=character.name;$('#customHairStyle').value=playerAppearance.hairStyle;$('#customHairColor').value=playerAppearance.hairColor;$('#customOutfitColor').value=playerAppearance.outfitColor;$('#customHeight').value=playerAppearance.height;$('#customHeightLabel').textContent=`${playerAppearance.height}%`;showMenuScreen('menuCustomizeScreen');});
+  $('#startSinglePlayer').addEventListener('click',startSinglePlayer);
+  document.querySelectorAll('[data-menu-back="home"]').forEach(btn=>btn.addEventListener('click',()=>showMenuScreen('menuHome')));
+  $('#customHeight').addEventListener('input',e=>$('#customHeightLabel').textContent=`${e.target.value}%`);
+  $('#applyCustomization').addEventListener('click',()=>{applyCustomization();showMenuScreen('menuHome')});
+  // A versão começa no menu; o mundo 3D fica aguardando o jogador escolher Play.
+  paused=true;gameStarted=false;
+  $('#mainMenu').style.display='grid';
+  $('#customName').value=character.name;$('#customHairStyle').value=playerAppearance.hairStyle;$('#customHairColor').value=playerAppearance.hairColor;$('#customOutfitColor').value=playerAppearance.outfitColor;$('#customHeight').value=playerAppearance.height;$('#customHeightLabel').textContent=`${playerAppearance.height}%`;
+  applyCustomization();
+
+  $('#resumeGameButton').addEventListener('click',()=>resumeGame(true));
+  $('#pauseCloseButton').addEventListener('click',()=>resumeGame(false));
+  window.addEventListener('keydown',e=>{
+    const k=e.key.toLowerCase();
+    if(k==='escape'){e.preventDefault();if(gameStarted)togglePause();return;}
+    if(paused)return;
+    if(e.target&&['INPUT','TEXTAREA','BUTTON'].includes(e.target.tagName))return;
+    if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
+    if(!keys[k]){
+      if(k===' ')handleSpaceTap();
+      if(k==='e')interact();
+      if(k==='n')toggleCharacterPanel();
+      if(k==='p')toggleScanner();
+      if(k==='q')startDash();
+      if(k==='f')perfectBlock();
+      if(k==='r')fireProjectile();
+      if(k==='v')specialTechnique();
+      if(k>='1'&&k<='5')useTechnique(k);
+      if(k==='z')activateSaiyanImpact();
+      if(k==='w'&&flying){const now=performance.now();if(now-lastW<360&&boostCooldown<=0){boostTime=.62;boostCooldown=1.7;setHint('IMPULSO DE VOO!','O Saiyajin acelerou em alta velocidade.')}lastW=now;}
+    }
+    keys[k]=true;
+    if(k==='c')combat.charging=true;
+  });
+  window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;if(k==='c')combat.charging=false;});
+  window.addEventListener('blur',clearInputState);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInputState()});
+
+  // Sol, nuvens e atmosfera decorativa.
+  const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(8,24,16),new THREE.MeshBasicMaterial({color:0xffe5ad}));sunDisc.position.set(-115,105,-175);scene.add(sunDisc);
+  for(let i=0;i<12;i++){
+    const cloud=new THREE.Group();cloud.position.set((seeded(i+3700)-.5)*250,65+seeded(i+3900)*24,(seeded(i+4100)-.5)*250);
+    for(let j=0;j<5;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(4+seeded(i*5+j+4300)*3,12,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.2}));puff.position.set(j*4-8,seeded(j+i*8+4500)*2,seeded(j+i*3+4700)*2);puff.scale.y=.4;cloud.add(puff)}scene.add(cloud);
+  }
+
+  function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);const now=clock.elapsedTime;
+    if(!gameStarted){renderer.render(scene,camera);return;}
+    if(paused){target.set(player.position.x,player.position.y+1.55,player.position.z);const horizontal=distance*Math.cos(pitch);camDir.set(Math.sin(yaw)*horizontal,Math.sin(pitch)*distance+2.0,Math.cos(yaw)*horizontal);camera.position.copy(target).add(camDir);camera.lookAt(target);renderer.render(scene,camera);return;}
+    boostCooldown=Math.max(0,boostCooldown-dt);boostTime=Math.max(0,boostTime-dt);
+    combat.attackCooldown=Math.max(0,combat.attackCooldown-dt);combat.kiCooldown=Math.max(0,combat.kiCooldown-dt);combat.techCooldown=Math.max(0,combat.techCooldown-dt);combat.vCooldown=Math.max(0,combat.vCooldown-dt);
+    combat.perfectCooldown=Math.max(0,combat.perfectCooldown-dt);combat.perfectTimer=Math.max(0,combat.perfectTimer-dt);combat.dashCooldown=Math.max(0,combat.dashCooldown-dt);combat.dashTimer=Math.max(0,combat.dashTimer-dt);combat.dashReady=Math.max(0,combat.dashReady-dt);combat.comboTimer=Math.max(0,combat.comboTimer-dt);combat.attackAnim=Math.max(0,combat.attackAnim-dt);combat.zenkaiCooldown=Math.max(0,(combat.zenkaiReadyAt-Date.now())/1000);
+    if(combat.regenTimer>0){combat.hp=Math.min(combat.maxHp,combat.hp+(combat.maxHp*.10/10)*dt);combat.regenTimer=Math.max(0,combat.regenTimer-dt);}
+    combat.toastTimer=Math.max(0,combat.toastTimer-dt);if(combat.toastTimer<=0)$('#combatToast').classList.remove('show');
+    if(document.body.classList.contains('scouter-active')){$('#scanPlayerValue').textContent=`${formatNumber(calculateBP())} BP`;$('#scanTargetValue').textContent=enemy.alive?`${formatNumber(650)} BP`:'INATIVO';}
+    if(beamCharge.active){beamCharge.timer-=dt;if(beamCharge.timer<=0){beamCharge.active=false;beamCharge.orb.visible=false;combat.attackAnim=.38;combat.attackType='beamRelease';fireProjectile({damage:beamCharge.damage,cost:0,speed:36,size:.62,color:0x8eeaff,label:'Feixe concentrado',cooldown:0,beam:true,life:2,ignoreCooldown:true});toast('FEIXE DE KI DISPARADO!');}}
+    const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+    const move=new THREE.Vector3();if(keys.w||keys.arrowup)move.add(forward);if(keys.s||keys.arrowdown)move.sub(forward);if(keys.d||keys.arrowright)move.add(right);if(keys.a||keys.arrowleft)move.sub(right);
+    const moving=move.lengthSq()>0.0001;if(moving)move.normalize();
+    const baseSpeed=(flying?13:7.2)*(1+(character.attributes.speed-10)*.012);const speed=baseSpeed*(keys.shift?1.75:1)*(boostTime>0?2.5:1)*(combat.charging?.42:1);
+    if(moving){player.position.addScaledVector(move,speed*dt);const angle=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,angle,12,dt);walkPhase+=dt*(keys.shift?15:9)}
+    else{walkPhase+=dt*.25;}
+    if(combat.dashTimer>0){player.position.addScaledVector(combat.dashVector,31*dt);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,Math.atan2(-combat.dashVector.x,-combat.dashVector.z),16,dt);}
+    if(combat.charging&&!flying){combat.ki=Math.min(combat.maxKi,combat.ki+58*dt);combat.stamina=Math.min(combat.maxStamina,combat.stamina+4*dt);}
+    else{combat.stamina=Math.min(combat.maxStamina,combat.stamina+13*dt);}
+    const groundY=terrainHeight(player.position.x,player.position.z);
+    if(flying){const verticalInput=(keys[' ']||keys.space?1:0)-(keys.control?1:0);const desired=player.position.y+verticalInput*11*dt+(boostTime>0?0.8*dt:0);player.position.y=THREE.MathUtils.clamp(THREE.MathUtils.damp(player.position.y,desired,7,dt),groundY+2.5,groundY+55);jumpVelocity=0;}
+    else if(player.position.y>groundY+.035||jumpVelocity>0){jumpVelocity-=22*dt;player.position.y+=jumpVelocity*dt;if(player.position.y<=groundY){player.position.y=groundY;jumpVelocity=0;}}
+    else{player.position.y=groundY;jumpVelocity=0;}
+    player.position.x=THREE.MathUtils.clamp(player.position.x,-205,205);player.position.z=THREE.MathUtils.clamp(player.position.z,-205,205);
+    // Animação separada para caminhada, salto e voo; golpes continuam tendo prioridade.
+    if(flying){
+      const flyBob=Math.sin(now*5.2)*.045;
+      armPivots[0].rotation.x=.18+(moving?Math.sin(now*7)*.05:0);armPivots[1].rotation.x=.18-(moving?Math.sin(now*7)*.05:0);
+      armPivots[0].rotation.z=-.62;armPivots[1].rotation.z=.62;
+      legPivots[0].rotation.x=-.28+Math.sin(now*4)*.025;legPivots[1].rotation.x=-.28-Math.sin(now*4)*.025;
+      torso.position.y=1.45+flyBob;torso.rotation.x=moving?-.13:0;
+    }else if(jumpVelocity>0||player.position.y>groundY+.12){
+      armPivots[0].rotation.x=-.35;armPivots[1].rotation.x=-.35;armPivots[0].rotation.z=-.28;armPivots[1].rotation.z=.28;
+      legPivots[0].rotation.x=.32;legPivots[1].rotation.x=.32;torso.position.y=1.45;torso.rotation.x=-.08;
+    }else{
+      const swing=moving?Math.sin(walkPhase)*.55:Math.sin(now*1.8)*.035;
+      armPivots[0].rotation.x=swing;armPivots[1].rotation.x=-swing;armPivots[0].rotation.z=0;armPivots[1].rotation.z=0;
+      legPivots[0].rotation.x=-swing*.85;legPivots[1].rotation.x=swing*.85;
+      torso.position.y=1.45+(moving?Math.abs(Math.sin(walkPhase*2))*.035:Math.sin(now*2)*.018);torso.rotation.x=0;
+    }
+    if(beamCharge.active){
+      // Preparação do feixe: as duas mãos avançam e se erguem antes do disparo.
+      armPivots[0].rotation.x=1.0;armPivots[1].rotation.x=1.0;armPivots[0].rotation.z=-.34;armPivots[1].rotation.z=.34;torso.rotation.x=-.12;
+      beamCharge.orb.visible=true;beamCharge.orb.scale.setScalar(.55+Math.sin(now*13)*.12);beamCharge.orb.material.opacity=.72;
+    }else{beamCharge.orb.visible=false;}
+    if(combat.attackAnim>0){const duration=combat.attackType==='kick'?.48:combat.attackType==='beamRelease'?.38:.42;const phase=1-combat.attackAnim/duration;const punchWave=Math.sin(Math.PI*THREE.MathUtils.clamp(phase,0,1));if(combat.attackType==='kick'){legPivots[1].rotation.x=1.75*punchWave;legPivots[0].rotation.x=-.38*punchWave;torso.rotation.x=-.22*punchWave;}else if(combat.attackType==='punch'){const recoil=Math.sin(phase*Math.PI*2);armPivots[0].rotation.x=1.62*punchWave+recoil*.08;armPivots[1].rotation.x=1.62*punchWave-recoil*.08;armPivots[0].rotation.z=-.10;armPivots[1].rotation.z=.10;torso.rotation.y=recoil*.10;}else if(combat.attackType==='beamRelease'){armPivots[0].rotation.x=1.55*punchWave;armPivots[1].rotation.x=1.55*punchWave;torso.rotation.x=-.18*punchWave;}}
+    aura.material.opacity=combat.charging?.42:(flying?.16:.045);aura.scale.setScalar(1+(combat.charging?Math.sin(now*12)*.2:(flying?Math.sin(now*7)*.07:0)));if(combat.charging){aura.material.color.setHex(0x8deaff);aura.material.emissive?.setHex?.(0x2a9bff);}else{aura.material.color.setHex(0x71dcff);}
+    // IA simples do robô: aproximação, aviso de golpe e ataque curto.
+    if(enemy.alive){
+      const toPlayer=player.position.clone().sub(robot.position);toPlayer.y=0;const dist=toPlayer.length();
+      if(dist<20&&dist>0.01){const dir=toPlayer.normalize();robot.rotation.y=Math.atan2(dir.x,dir.z);
+        if(enemy.stun>0){enemy.stun=Math.max(0,enemy.stun-dt);}
+        else if(enemy.windup>0){enemy.windup-=dt;robotArms[0].rotation.x=-.9;robotArms[1].rotation.x=-.9;
+          if(enemy.windup<=0){if(combat.perfectTimer>0){enemy.stun=1.35;enemyDamage(48,'Bloqueio perfeito — contra-ataque');combat.perfectTimer=0;combat.ki=Math.min(combat.maxKi,combat.ki+22);}
+            else if(dist<5.2){const received=58*Math.max(.55,1-(character.attributes.defense-10)*.012);combat.hp=Math.max(0,combat.hp-received);combat.stamina=Math.max(0,combat.stamina-8);toast(`O robô acertou um golpe! -${Math.round(received)} HP`);spawnEffect(player.position.clone().add(new THREE.Vector3(0,1,0)),0xff7474,.85);if(combat.hp<=0){combat.hp=combat.maxHp;player.position.set(0,terrainHeight(0,0),10);toast('Você foi derrotado no treino e se recuperou na área segura.');}}
+            enemy.attackCooldown=2.35;}
+        }else{robotArms[0].rotation.x=THREE.MathUtils.damp(robotArms[0].rotation.x,0,8,dt);robotArms[1].rotation.x=THREE.MathUtils.damp(robotArms[1].rotation.x,0,8,dt);
+          if(dist>4.8){robot.position.addScaledVector(dir,Math.min(2.8*dt,dist-4.6));}
+          enemy.attackCooldown-=dt;if(dist<5.5&&enemy.attackCooldown<=0){enemy.windup=.82;toast('Atenção! O robô está preparando um golpe. Use F para tentar o bloqueio perfeito.');}
+        }
+      }else{robotArms[0].rotation.x=THREE.MathUtils.damp(robotArms[0].rotation.x,0,5,dt);robotArms[1].rotation.x=THREE.MathUtils.damp(robotArms[1].rotation.x,0,5,dt);}
+      robotCoreLight.material.emissiveIntensity=enemy.attackFlash>0?3.2:1.4;enemy.attackFlash=Math.max(0,enemy.attackFlash-dt);
+      robot.rotation.y+=Math.sin(now*1.2)*.0009;robotRing.rotation.z+=dt*.65;
+      enemyLabel.position.set(robot.position.x,terrainHeight(robot.position.x,robot.position.z)+7,robot.position.z);
+    }else{
+      enemy.respawn-=dt;if(enemy.respawn<=0){enemy.alive=true;enemy.hp=enemy.maxHp;robot.position.set(-17,terrainHeight(-17,-48),-48);robot.visible=true;enemyLabel.visible=true;enemy.attackCooldown=2;toast('Robô de treino reativado.');updateCombatUI();}
+    }
+    if(combat.locked&&enemy.alive){targetMarker.visible=true;targetMarker.position.set(robot.position.x,terrainHeight(robot.position.x,robot.position.z)+.12,robot.position.z);const focus=robot.position.clone().add(new THREE.Vector3(0,1.6,0));const toFocus=focus.clone().sub(player.position);const desiredYaw=Math.atan2(-toFocus.x,-toFocus.z);let yawDelta=((desiredYaw-yaw+Math.PI*3)%(Math.PI*2))-Math.PI;yaw+=yawDelta*Math.min(1,dt*5);const desiredPitch=THREE.MathUtils.clamp(Math.atan2(toFocus.y,Math.max(.001,Math.hypot(toFocus.x,toFocus.z))),-.18,.55);pitch=THREE.MathUtils.damp(pitch,desiredPitch,4,dt);}
+    else targetMarker.visible=false;
+    // Rajadas e técnicas viajam pelo cenário e acertam o alvo por proximidade.
+    for(let i=projectiles.length-1;i>=0;i--){const pr=projectiles[i];pr.group.position.addScaledVector(pr.dir,pr.speed*dt);pr.life-=dt;if(!pr.beam)pr.group.rotation.y+=dt*5;
+      if(enemy.alive&&pr.group.position.distanceTo(robot.position.clone().add(new THREE.Vector3(0,1.5,0)))<(pr.beam?5.0:1.8+pr.size)){enemyDamage(pr.damage,pr.label);spawnEffect(pr.group.position.clone(),pr.group.children[0].material.color.getHex(),1.6);scene.remove(pr.group);projectiles.splice(i,1);continue;}
+      if(pr.life<=0||Math.abs(pr.group.position.x)>240||Math.abs(pr.group.position.z)>240){scene.remove(pr.group);projectiles.splice(i,1);}
+    }
+    for(let i=combatEffects.length-1;i>=0;i--){const fx=combatEffects[i];fx.life-=dt;const t=Math.max(0,fx.life/fx.max);if(fx.kind==='ring'){fx.mesh.scale.setScalar(1+(1-t)*2.2);fx.mesh.material.opacity=t;}else{fx.mesh.scale.setScalar(.4+(1-t)*2);fx.mesh.material.opacity=t;}if(fx.life<=0){scene.remove(fx.mesh);fx.mesh.geometry.dispose();fx.mesh.material.dispose();combatEffects.splice(i,1);}}
+    if(combat.perfectTimer>0){targetMarker.material.opacity=.95;}
+    updateCombatUI();
+    target.set(player.position.x,player.position.y+1.55,player.position.z);
+    const horizontal=distance*Math.cos(pitch);camDir.set(Math.sin(yaw)*horizontal,Math.sin(pitch)*distance+2.0,Math.cos(yaw)*horizontal);
+    camera.position.copy(target).add(camDir);camera.lookAt(target);
+    updateInterface();renderer.render(scene,camera);
+  }
+  window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+  animate();loading.style.display='none';$('#mainMenu').style.display='grid';
+}
+
+</script>
+</body>
+</html>
